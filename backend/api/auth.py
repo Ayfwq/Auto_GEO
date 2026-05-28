@@ -10,6 +10,8 @@ from sqlalchemy.orm import Session
 from typing import List
 from loguru import logger
 
+import bcrypt
+
 from backend.database.models import User, Project
 from backend.database import get_db
 from backend.services.auth_service import auth_service
@@ -78,7 +80,13 @@ async def start_auth_flow(request: Request, db: Session = Depends(get_db)):
         user = db.query(User).filter(User.id == user_id).first()
         if not user:
             # 创建默认用户
-            user = User(id=user_id, username=f"user_{user_id}", email=f"user_{user_id}@example.com")
+            default_password = bcrypt.hashpw("autogeo123".encode(), bcrypt.gensalt()).decode()
+            user = User(
+                id=user_id,
+                username=f"user_{user_id}",
+                email=f"user_{user_id}@example.com",
+                password_hash=default_password,
+            )
             db.add(user)
             db.commit()
             db.refresh(user)
@@ -117,6 +125,7 @@ async def start_auth_flow(request: Request, db: Session = Depends(get_db)):
     except HTTPException:
         raise
     except Exception as e:
+        logger.error(f"授权流程异常: {type(e).__name__}: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail=f"服务器内部错误: {str(e)}")
 
 
