@@ -141,7 +141,7 @@ app = FastAPI(title=APP_NAME, version=APP_VERSION, debug=DEBUG, lifespan=lifespa
 # 跨域中间件
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=CORS_ORIGINS,
+    allow_origin_regex=".*",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

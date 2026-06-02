@@ -65,6 +65,7 @@ class KeywordResponse(BaseModel):
     keyword: str
     difficulty_score: Optional[int] = None
     status: Optional[str] = None  # 🌟 允许为 None
+    keyword_type: Optional[str] = None  # keyword / question
 
     created_at: Optional[datetime] = None
 
@@ -246,10 +247,27 @@ async def distill_keywords(request: DistillRequest, db: Session = Depends(get_db
             project_id=request.project_id,
             keyword=kw_text,
             difficulty_score=kw_data.get("difficulty_score") if isinstance(kw_data, dict) else None,
+            keyword_type="keyword",
         )
-        saved_keywords.append({"id": keyword.id, "keyword": keyword.keyword})
+        saved_keywords.append({"id": keyword.id, "keyword": keyword.keyword, "keyword_type": "keyword"})
+
+    # 保存高转化搜索短语（n8n 返回的 questions）到数据库
+    saved_phrases = []
+    for phrase_item in conversion_phrases:
+        phrase_text = phrase_item.get("question", "") if isinstance(phrase_item, dict) else str(phrase_item)
+        if not phrase_text.strip():
+            continue
+        keyword = service.add_keyword(
+            project_id=request.project_id,
+            keyword=phrase_text,
+            difficulty_score=None,
+            keyword_type="question",
+        )
+        saved_phrases.append({"id": keyword.id, "keyword": keyword.keyword, "keyword_type": "question"})
 
     # 构建响应数据 - 支持新旧两种格式
+    # keywords 保持只含核心关键词，conversion_phrases 单独渲染；
+    # questions 已通过 saved_phrases 入库，右侧面板 refresh 后可看到
     response_data = {
         "keywords": saved_keywords,
         "similar_keywords": similar_keywords,
@@ -262,7 +280,7 @@ async def distill_keywords(request: DistillRequest, db: Session = Depends(get_db
         response_data["raw_response"] = raw_response
 
     total_count = len(saved_keywords) + len(similar_keywords) + len(conversion_phrases)
-    logger.info(f"蒸馏完成: {len(saved_keywords)} 核心词, {len(similar_keywords)} 相近词, {len(conversion_phrases)} 转化短语")
+    logger.info(f"蒸馏完成: {len(saved_keywords)} 核心词, {len(similar_keywords)} 相近词, {len(conversion_phrases)} 转化短语(已入库{len(saved_phrases)}条)")
 
     return ApiResponse(
         success=True,
@@ -287,6 +305,20 @@ async def generate_questions(request: GenerateQuestionsRequest, db: Session = De
         saved_questions.append({"id": qv.id, "question": qv.question})
 
     return ApiResponse(success=True, message="生成完成", data={"questions": saved_questions})
+
+
+@router.get("/keywords/{keyword_id}/questions")
+async def get_keyword_questions(keyword_id: int, db: Session = Depends(get_db)):
+    """获取关键词的问题变体列表"""
+    keyword = db.query(Keyword).filter(Keyword.id == keyword_id).first()
+    if not keyword:
+        raise HTTPException(status_code=404, detail="关键词不存在")
+
+    questions = db.query(QuestionVariant).filter(QuestionVariant.keyword_id == keyword_id).order_by(QuestionVariant.id).all()
+    return [
+        {"id": q.id, "keyword_id": q.keyword_id, "question": q.question, "created_at": q.created_at.isoformat() if q.created_at else None}
+        for q in questions
+    ]
 
 
 @router.post("/projects/{project_id}/keywords", response_model=KeywordResponse, status_code=201)

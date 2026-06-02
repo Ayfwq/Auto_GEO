@@ -207,6 +207,7 @@ class Keyword(Base):
     )
     keyword = Column(String(200), nullable=False, comment="关键词")
     difficulty_score = Column(Integer, nullable=True, comment="难度评分（0-100）")
+    keyword_type = Column(String(20), default="keyword", comment="类型：keyword=关键词 question=搜索问题")
 
     # 状态
     status = Column(String(20), default="active", comment="状态：active=活跃 inactive=停用")

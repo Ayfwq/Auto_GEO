@@ -252,88 +252,125 @@
                 </div>
               </div>
             </TransitionGroup>
-          </div>
-        </div>
-      </aside>
 
-      <!-- 右侧 - 已保存关键词 -->
-      <main class="keywords-main">
-        <div class="keywords-header">
-          <div class="header-left">
-            <h3 class="keywords-title">已保存的关键词</h3>
-            <span class="keywords-count">{{ keywords.length }} 个</span>
-          </div>
-          <div class="view-toggle">
-            <button
-              :class="{ active: viewMode === 'grid' }"
-              @click="viewMode = 'grid'"
-            >
-              <svg viewBox="0 0 16 16" fill="currentColor" width="16">
-                <path d="M1 2.5A1.5 1.5 0 012.5 1h3A1.5 1.5 0 017 2.5v3A1.5 1.5 0 015.5 7h-3A1.5 1.5 0 011 5.5v-3zm8 0A1.5 1.5 0 0110.5 1h3A1.5 1.5 0 0115 2.5v3A1.5 1.5 0 0113.5 7h-3A1.5 1.5 0 019 5.5v-3zm-8 8A1.5 1.5 0 012.5 9h3A1.5 1.5 0 017 10.5v3A1.5 1.5 0 015.5 15h-3A1.5 1.5 0 011 13.5v-3zm8 0A1.5 1.5 0 0110.5 9h3a1.5 1.5 0 011.5 1.5v3a1.5 1.5 0 01-1.5 1.5h-3A1.5 1.5 0 019 13.5v-3z"/>
-              </svg>
-            </button>
-            <button
-              :class="{ active: viewMode === 'list' }"
-              @click="viewMode = 'list'"
-            >
-              <svg viewBox="0 0 16 16" fill="currentColor" width="16">
-                <path fill-rule="evenodd" d="M2.5 12a.5.5 0 01.5-.5h10a.5.5 0 010 1H3a.5.5 0 01-.5-.5zm0-4a.5.5 0 01.5-.5h10a.5.5 0 010 1H3a.5.5 0 01-.5-.5zm0-4a.5.5 0 01.5-.5h10a.5.5 0 010 1H3a.5.5 0 01-.5-.5z"/>
-              </svg>
-            </button>
-          </div>
-        </div>
-
-        <!-- 关键词列表 -->
-        <div v-loading="loading" class="keywords-container" :class="viewMode">
-          <!-- 空状态 -->
-          <div v-if="!loading && keywords.length === 0" class="empty-keywords">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-              <path d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"/>
-            </svg>
-            <p>选择项目后，在左侧蒸馏面板开始蒸馏</p>
           </div>
 
-          <!-- 关键词网格 -->
-          <TransitionGroup v-else name="keyword" tag="div" class="keywords-grid">
-            <div
-              v-for="keyword in keywords"
-              :key="keyword.id"
-              class="keyword-card"
-              @click="viewDetail(keyword)"
-            >
-              <div class="card-header">
-                <h4 class="keyword-text">{{ keyword.keyword }}</h4>
-                <div v-if="keyword.difficulty_score" class="difficulty-badge" :class="getDifficultyClass(keyword.difficulty_score)">
-                  {{ keyword.difficulty_score }}
-                </div>
+            <!-- 搜索短语（问题列表）- 独立滚动区域 -->
+            <div v-if="distillQuestions.length > 0" class="questions-section-global">
+              <div class="questions-section-header">
+                <svg viewBox="0 0 16 16" fill="currentColor" width="14">
+                  <path d="M2 0a2 2 0 00-2 2v8a2 2 0 002 2h2v2.5a.5.5 0 00.854.354L8.56 12H14a2 2 0 002-2V2a2 2 0 00-2-2H2z"/>
+                </svg>
+                搜索短语 ({{ distillQuestions.length }})
               </div>
-              <div class="card-body">
-                <div class="questions-preview">
-                  <svg viewBox="0 0 16 16" fill="currentColor" width="12">
-                    <path d="M8 1a4 4 0 00-4 4v2H2v2h2v6a2 2 0 002 2h4a2 2 0 002-2V9h2V7h-2V5a4 4 0 00-4-4zm0 2a2 2 0 012 2v2H6V5a2 2 0 012-2z"/>
-                  </svg>
-                  <span>{{ getQuestionCount(keyword.id) }} 个问题变体</span>
-                </div>
-                <div class="card-actions">
-                  <button class="action-btn view" @click.stop="viewDetail(keyword)">
-                    <svg viewBox="0 0 16 16" fill="currentColor" width="14">
-                      <path d="M10.5 8a2.5 2.5 0 11-5 0 2.5 2.5 0 015 0z"/>
-                      <path d="M0 8s3-5.5 8-5.5S16 8 16 8s-3 5.5-8 5.5S0 8 0 8zm8 3.5a3.5 3.5 0 100-7 3.5 3.5 0 000 7z"/>
-                    </svg>
-                    查看
-                  </button>
-                  <button class="action-btn delete" @click.stop="deleteKeyword(keyword)">
-                    <svg viewBox="0 0 16 16" fill="currentColor" width="14">
-                      <path d="M5.5 5.5A.5.5 0 016 6v6a.5.5 0 01-1 0V6a.5.5 0 01.5-.5zm2.5 0a.5.5 0 01.5.5v6a.5.5 0 01-1 0V6a.5.5 0 01.5-.5zm3 .5a.5.5 0 00-1 0v6a.5.5 0 001 0V6z"/>
-                      <path fill-rule="evenodd" d="M14.5 3a1 1 0 01-1 1H13v9a2 2 0 01-2 2H5a2 2 0 01-2-2V4h-.5a1 1 0 01-1-1V2a1 1 0 011-1H6a1 1 0 011-1h2a1 1 0 011 1h3.5a1 1 0 011 1v1zM4.118 4L4 4.059V13a1 1 0 001 1h6a1 1 0 001-1V4.059L11.882 4H4.118zM2.5 3V2h11v1h-11z"/>
-                    </svg>
-                  </button>
+              <div class="questions-list-global">
+                <div
+                  v-for="(q, index) in distillQuestions"
+                  :key="index"
+                  class="question-item-global"
+                >
+                  <span class="q-number">{{ index + 1 }}</span>
+                  <span class="q-text">{{ q }}</span>
                 </div>
               </div>
             </div>
-          </TransitionGroup>
-        </div>
-      </main>
+          </div>
+      </aside>
+
+      <!-- 右侧 - 双列布局：核心关键词 + 搜索问题 -->
+      <div class="keywords-split-area">
+        <!-- 左列 - 核心关键词 -->
+        <section class="keywords-column">
+          <div class="column-header">
+            <div class="column-header-left">
+              <div class="column-icon keyword-icon">
+                <svg viewBox="0 0 16 16" fill="currentColor" width="16">
+                  <path d="M6.5 2a.5.5 0 01.5.5v1a.5.5 0 01-.5.5h-1a.5.5 0 01-.5-.5v-1a.5.5 0 01.5-.5h1zm3 0a.5.5 0 01.5.5v1a.5.5 0 01-.5.5h-1a.5.5 0 01-.5-.5v-1a.5.5 0 01.5-.5h1z"/>
+                  <path d="M8 16A8 8 0 108 0a8 8 0 000 16zm.93-9.412-1 4.705c-.07.34.029.533.304.533.194 0 .487-.07.686-.246l-.088.416c-.287.346-.92.598-1.465.598-.703 0-1.002-.422-.808-1.319l.738-3.468c.064-.293.006-.399-.287-.47l-.451-.081.082-.381 2.29-.287zM8 5.5a1 1 0 110-2 1 1 0 010 2z"/>
+                </svg>
+              </div>
+              <div>
+                <h3 class="column-title">核心关键词</h3>
+                <span class="column-count">{{ coreKeywords.length }} 个</span>
+              </div>
+            </div>
+          </div>
+          <div v-loading="loading" class="column-body">
+            <div v-if="!loading && coreKeywords.length === 0" class="column-empty">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                <path d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"/>
+              </svg>
+              <p>暂无核心关键词</p>
+            </div>
+            <TransitionGroup v-else name="keyword" tag="div" class="keywords-grid-column">
+              <div
+                v-for="keyword in coreKeywords"
+                :key="keyword.id"
+                class="keyword-card"
+                @click="viewDetail(keyword)"
+              >
+                <div class="card-header">
+                  <h4 class="keyword-text">{{ keyword.keyword }}</h4>
+                  <div v-if="keyword.difficulty_score" class="difficulty-badge" :class="getDifficultyClass(keyword.difficulty_score)">
+                    {{ keyword.difficulty_score }}
+                  </div>
+                </div>
+                <div class="card-actions">
+                  <button class="action-btn view" @click.stop="viewDetail(keyword)">查看</button>
+                  <button class="action-btn delete" @click.stop="deleteKeyword(keyword)">
+                    <svg viewBox="0 0 16 16" fill="currentColor" width="12">
+                      <path d="M5.5 5.5A.5.5 0 016 6v6a.5.5 0 01-1 0V6a.5.5 0 01.5-.5zm2.5 0a.5.5 0 01.5.5v6a.5.5 0 01-1 0V6a.5.5 0 01.5-.5zm3 .5a.5.5 0 00-1 0v6a.5.5 0 001 0V6z"/>
+                    </svg>
+                  </button>
+                </div>
+              </div>
+            </TransitionGroup>
+          </div>
+        </section>
+
+        <!-- 右列 - 搜索问题 -->
+        <section class="questions-column">
+          <div class="column-header">
+            <div class="column-header-left">
+              <div class="column-icon question-icon">
+                <svg viewBox="0 0 16 16" fill="currentColor" width="16">
+                  <path d="M2 0a2 2 0 00-2 2v8a2 2 0 002 2h2v2.5a.5.5 0 00.854.354L8.56 12H14a2 2 0 002-2V2a2 2 0 00-2-2H2z"/>
+                </svg>
+              </div>
+              <div>
+                <h3 class="column-title">搜索问题</h3>
+                <span class="column-count">{{ questionKeywords.length }} 个</span>
+              </div>
+            </div>
+          </div>
+          <div v-loading="loading" class="column-body">
+            <div v-if="!loading && questionKeywords.length === 0" class="column-empty">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                <path d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"/>
+              </svg>
+              <p>暂无搜索问题</p>
+            </div>
+            <TransitionGroup v-else name="question-card" tag="div" class="questions-grid-column">
+              <div
+                v-for="q in questionKeywords"
+                :key="q.id"
+                class="question-card"
+              >
+                <div class="question-card-body">
+                  <span class="question-text">{{ q.keyword }}</span>
+                </div>
+                <div class="question-card-actions">
+                  <button class="action-btn delete" @click.stop="deleteKeyword(q)">
+                    <svg viewBox="0 0 16 16" fill="currentColor" width="12">
+                      <path d="M5.5 5.5A.5.5 0 016 6v6a.5.5 0 01-1 0V6a.5.5 0 01.5-.5zm2.5 0a.5.5 0 01.5.5v6a.5.5 0 01-1 0V6a.5.5 0 01.5-.5zm3 .5a.5.5 0 00-1 0v6a.5.5 0 001 0V6z"/>
+                    </svg>
+                  </button>
+                </div>
+              </div>
+            </TransitionGroup>
+          </div>
+        </section>
+      </div>
     </div>
 
     <!-- 详情对话框 -->
@@ -415,6 +452,7 @@ interface Keyword {
   keyword: string
   difficulty_score?: number
   status: string
+  keyword_type?: string  // "keyword" or "question"
 }
 
 interface QuestionVariant {
@@ -454,6 +492,7 @@ const distillForm = ref({
 })
 
 const results = ref<DistillResult[]>([])
+const distillQuestions = ref<string[]>([])
 
 // ==================== 计算属性 ====================
 // 🌟 有效项目列表（过滤掉没有 id 的项目，防止 el-option 报错）
@@ -493,6 +532,15 @@ const canDistill = computed(() => {
 
 const hasUnsaved = computed(() => {
   return results.value.some(r => !r.saved)
+})
+
+// 按 keyword_type 拆分关键词和搜索问题
+const coreKeywords = computed(() => {
+  return keywords.value.filter(k => k.keyword_type !== 'question')
+})
+
+const questionKeywords = computed(() => {
+  return keywords.value.filter(k => k.keyword_type === 'question')
 })
 
 const currentQuestions = computed(() => {
@@ -543,6 +591,7 @@ const handleProjectChange = () => {
     distillForm.value.suffixes = ''
   }
   results.value = []
+  distillQuestions.value = []
   loadProjectKeywords()
 }
 
@@ -574,22 +623,22 @@ const startDistill = async () => {
 
     if (result.success && result.data?.keywords) {
       const kwList = result.data.keywords
-      for (const kw of kwList) {
-        const questionsResult = await geoKeywordApi.generateQuestions({
-          keyword_id: kw.id,
-          count: 3,
-        })
 
+      // 展示关键词
+      for (const kw of kwList) {
         results.value.push({
           id: kw.id.toString(),
           keyword: kw.keyword,
-          questions: questionsResult.data?.questions?.map((q: any) => q.question) || [],
+          questions: [],
           saved: true,
         })
       }
 
+      // 展示 n8n 返回的搜索短语（问题列表）
+      distillQuestions.value = result.data.conversion_phrases || []
+
       await loadProjectKeywords()
-      ElMessage.success(`蒸馏完成，生成 ${kwList.length} 个关键词`)
+      ElMessage.success(`蒸馏完成，生成 ${kwList.length} 个关键词、${distillQuestions.value.length} 个搜索短语`)
     } else {
       ElMessage.error(result.message || '蒸馏失败')
     }
@@ -619,6 +668,7 @@ const saveAll = async () => {
 // 清空结果
 const clearResults = () => {
   results.value = []
+  distillQuestions.value = []
 }
 
 // 获取问题数量
@@ -1242,8 +1292,17 @@ onMounted(async () => {
   }
 }
 
-// 右侧关键词主区域
-.keywords-main {
+// 右侧双列布局区域
+.keywords-split-area {
+  flex: 1;
+  display: flex;
+  gap: 16px;
+  min-height: 0;
+}
+
+// 列共用样式
+.keywords-column,
+.questions-column {
   flex: 1;
   display: flex;
   flex-direction: column;
@@ -1251,35 +1310,138 @@ onMounted(async () => {
   border-radius: 12px;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
   overflow: hidden;
+  min-width: 0;
 }
 
-.keywords-header {
+.column-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 16px 20px;
+  padding: 14px 16px;
   border-bottom: 1px solid #f3f4f6;
+  flex-shrink: 0;
+}
 
-  .keywords-title {
+.column-header-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.column-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: white;
+
+  svg {
+    width: 16px;
+    height: 16px;
+  }
+}
+
+.keyword-icon {
+  background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+}
+
+.question-icon {
+  background: linear-gradient(135deg, #8b5cf6 0%, #7c3aed 100%);
+}
+
+.column-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: #1a1f36;
+}
+
+.column-count {
+  font-size: 11px;
+  color: #9ca3af;
+}
+
+.column-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 16px;
+}
+
+.column-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 40px 20px;
+  color: #9ca3af;
+
+  svg {
+    width: 48px;
+    height: 48px;
+    margin-bottom: 12px;
+    opacity: 0.4;
+  }
+
+  p {
     margin: 0;
-    font-size: 15px;
-    font-weight: 600;
-    color: #1a1f36;
+    font-size: 13px;
   }
+}
 
-  .keywords-count {
-    font-size: 12px;
-    color: #9ca3af;
-  }
+// 核心关键词网格
+.keywords-grid-column {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 12px;
+}
 
-  .view-toggle {
-    display: flex;
+// 搜索问题列表
+.questions-grid-column {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+// 搜索问题卡片
+.question-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 14px;
+  background: #f9fafb;
+  border: 1px solid #f0f0f0;
+  border-radius: 10px;
+  transition: all 0.2s;
+
+  &:hover {
     background: #f3f4f6;
-    border-radius: 8px;
-    padding: 2px;
+    border-color: #e5e7eb;
+  }
 
-    button {
-      padding: 6px 10px;
+  .question-card-body {
+    flex: 1;
+    min-width: 0;
+
+    .question-text {
+      font-size: 13px;
+      color: #374151;
+      line-height: 1.5;
+      word-break: break-all;
+    }
+  }
+
+  .question-card-actions {
+    flex-shrink: 0;
+    margin-left: 10px;
+
+    .action-btn.delete {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 28px;
+      height: 28px;
       background: transparent;
       border: none;
       border-radius: 6px;
@@ -1288,85 +1450,18 @@ onMounted(async () => {
       transition: all 0.2s;
 
       &:hover {
-        color: #6b7280;
-      }
-
-      &.active {
-        background: white;
-        color: #4a90e2;
-        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+        background: #fef2f2;
+        color: #ef4444;
       }
     }
   }
 }
 
-.keywords-container {
-  flex: 1;
-  overflow-y: auto;
-  padding: 20px;
-
-  &.grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-    gap: 16px;
-  }
-
-  &.list {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-
-    .keyword-card {
-      flex-direction: row;
-      align-items: center;
-
-      .card-header {
-        margin-bottom: 0;
-        margin-right: 16px;
-      }
-
-      .card-body {
-        flex: 1;
-        flex-direction: row;
-        align-items: center;
-        justify-content: space-between;
-
-        .questions-preview {
-          margin-bottom: 0;
-          margin-right: 16px;
-        }
-      }
-    }
-  }
-}
-
-// 空状态
-.empty-keywords {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: 80px 20px;
-  color: #9ca3af;
-
-  svg {
-    width: 64px;
-    height: 64px;
-    margin-bottom: 16px;
-    opacity: 0.5;
-  }
-
-  p {
-    margin: 0;
-    font-size: 14px;
-  }
-}
-
-// 关键词卡片
+// 关键词卡片（核心关键词列 + 保留兼容旧布局）
 .keyword-card {
   background: #f9fafb;
   border-radius: 12px;
-  padding: 16px;
+  padding: 14px;
   cursor: pointer;
   transition: all 0.2s ease;
   border: 2px solid transparent;
@@ -1379,22 +1474,25 @@ onMounted(async () => {
 
   .card-header {
     display: flex;
-    align-items: center;
+    align-items: flex-start;
     justify-content: space-between;
+    gap: 8px;
     margin-bottom: 12px;
 
     .keyword-text {
       margin: 0;
-      font-size: 15px;
+      font-size: 14px;
       font-weight: 500;
       color: #1a1f36;
+      word-break: break-word;
     }
 
     .difficulty-badge {
-      padding: 4px 8px;
+      padding: 3px 8px;
       border-radius: 6px;
       font-size: 11px;
       font-weight: 600;
+      flex-shrink: 0;
 
       &.high {
         background: #fef2f2;
@@ -1413,6 +1511,47 @@ onMounted(async () => {
     }
   }
 
+  .card-actions {
+    display: flex;
+    gap: 8px;
+    padding-top: 10px;
+    border-top: 1px solid #e5e7eb;
+
+    .action-btn {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 6px;
+      border: none;
+      border-radius: 8px;
+      font-size: 12px;
+      cursor: pointer;
+      transition: all 0.2s;
+
+      &.view {
+        background: #f3f4f6;
+        color: #6b7280;
+
+        &:hover {
+          background: #e5e7eb;
+          color: #1a1f36;
+        }
+      }
+
+      &.delete {
+        background: #fef2f2;
+        color: #ef4444;
+
+        &:hover {
+          background: #fee2e2;
+        }
+      }
+    }
+  }
+
+  // 保留旧布局兼容（.card-body 包裹 .questions-preview + .card-actions）
   .card-body {
     display: flex;
     flex-direction: column;
@@ -1548,23 +1687,90 @@ onMounted(async () => {
 }
 
 // 滚动条
-.keywords-container::-webkit-scrollbar,
+.column-body::-webkit-scrollbar,
 .results-list::-webkit-scrollbar {
   width: 6px;
 }
 
-.keywords-container::-webkit-scrollbar-track,
+.column-body::-webkit-scrollbar-track,
 .results-list::-webkit-scrollbar-track {
   background: transparent;
 }
 
-.keywords-container::-webkit-scrollbar-thumb,
+.column-body::-webkit-scrollbar-thumb,
 .results-list::-webkit-scrollbar-thumb {
   background: #d1d5db;
   border-radius: 3px;
 
   &:hover {
     background: #9ca3af;
+  }
+}
+
+// 全局搜索短语区域
+.questions-section-global {
+  margin-top: 12px;
+  padding: 12px 16px;
+  border-top: 2px solid #e5e7eb;
+  background: #fafbfc;
+
+  .questions-section-header {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+    font-weight: 600;
+    color: #374151;
+    margin-bottom: 10px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid #f0f0f0;
+
+    svg {
+      color: #8b5cf6;
+    }
+  }
+
+  .questions-list-global {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    max-height: 300px;
+    overflow-y: auto;
+  }
+
+  .question-item-global {
+    display: flex;
+    gap: 10px;
+    padding: 8px 10px;
+    background: #fff;
+    border: 1px solid #f0f0f0;
+    border-radius: 8px;
+    transition: background 0.2s;
+
+    &:hover {
+      background: #f3f4f6;
+    }
+
+    .q-number {
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, #8b5cf6 0%, #7c3aed 100%);
+      color: white;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      font-weight: 500;
+      flex-shrink: 0;
+    }
+
+    .q-text {
+      flex: 1;
+      font-size: 13px;
+      color: #374151;
+      line-height: 1.5;
+    }
   }
 }
 

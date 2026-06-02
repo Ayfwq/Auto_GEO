@@ -38,12 +38,19 @@
             </div>
           </div>
           <div class="platform-actions">
-            <el-button 
-              type="primary"
+            <el-button
               size="small"
-              @click="startPlatformAuthFlow(platform.id)"
+              @click="openPlatformInBrowser(platform)"
             >
-              开启新的授权
+              打开平台
+            </el-button>
+            <el-button
+              v-if="platform.status !== 'invalid'"
+              type="danger"
+              size="small"
+              @click="deletePlatformSession(platform.id)"
+            >
+              取消授权
             </el-button>
           </div>
         </div>
@@ -77,15 +84,16 @@
                 />
               </el-select>
             </el-form-item>
-            <el-form-item label="选择关键词">
+            <el-form-item label="选择搜索问题">
               <el-select
                 v-model="checkForm.keywordId"
-                placeholder="请选择关键词"
-                style="width: 200px"
+                placeholder="请选择问题"
+                style="width: 280px"
                 :disabled="!checkForm.projectId"
+                filterable
               >
                 <el-option
-                  v-for="keyword in keywords"
+                  v-for="keyword in questionKeywords"
                   :key="keyword.id"
                   :label="keyword.keyword"
                   :value="keyword.id"
@@ -318,7 +326,7 @@ import {
 } from '@element-plus/icons-vue'
 import * as echarts from 'echarts'
 import { geoKeywordApi, indexCheckApi, reportsApi } from '@/services/api'
-import { get, post } from '@/services/api'
+import { get, post, del } from '@/services/api'
 
 // ==================== 类型定义 ====================
 interface Project {
@@ -330,6 +338,7 @@ interface Project {
 interface Keyword {
   id: number
   keyword: string
+  keyword_type?: string  // "keyword" or "question"
 }
 
 interface CheckRecord {
@@ -354,6 +363,11 @@ const stats = ref({
   keyword_found: 0,
   company_found: 0,
   overall_hit_rate: 0,
+})
+
+// 只显示搜索问题（keyword_type === 'question'），用于收录检测
+const questionKeywords = computed(() => {
+  return keywords.value.filter(k => k.keyword_type === 'question')
 })
 
 const recordsLoading = ref(false)
@@ -983,7 +997,39 @@ const startSinglePlatformAuth = async (authSessionId: string, platform: string) 
   }
 }
 
-// 检查平台授权状态函数已移除，根据设计不自动检查授权状态，用户可通过手动刷新查看状态
+// 在浏览器中打开平台（用于扩展同步）
+const openPlatformInBrowser = (platform: any) => {
+  window.open(platform.url, '_blank')
+  ElMessage.info(`已打开 ${platform.name}，请登录后点击浏览器扩展的"同步"按钮`)
+}
+
+// 删除平台会话（取消授权）
+const deletePlatformSession = async (platformId: string) => {
+  const platform = availablePlatforms.value.find(p => p.id === platformId)
+  try {
+    await ElMessageBox.confirm(
+      `确定要取消 ${platform?.name || platformId} 的授权吗？`,
+      '确认',
+      { confirmButtonText: '确定', cancelButtonText: '取消', type: 'warning' }
+    )
+
+    const user_id = parseInt(localStorage.getItem('current_user_id') || '1')
+    const project_id = checkForm.value.projectId ? parseInt(String(checkForm.value.projectId)) : 1
+
+    await del('/auth/session', {
+      user_id,
+      project_id,
+      platform: platformId,
+    })
+
+    ElMessage.success(`已取消 ${platform?.name || platformId} 的授权`)
+    await loadPlatformStatuses()
+  } catch (err: any) {
+    if (err !== 'cancel') {
+      ElMessage.error(`取消失败: ${err.message || '未知错误'}`)
+    }
+  }
+}
 
 // 获取状态文本
 const getStatusText = (status: string | undefined) => {

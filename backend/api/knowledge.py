@@ -4,6 +4,7 @@
 管理企业知识库分类和知识条目
 """
 
+import os
 from datetime import datetime
 from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, File, Form
@@ -611,6 +612,204 @@ async def upload_knowledge_file(
     except Exception as e:
         db.rollback()
         logger.error(f"文件上传失败: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.post("/upload", response_model=ApiResponse)
+async def upload_client_files(
+    client_id: str = Form(...),
+    category: str = Form(...),
+    description: Optional[str] = Form(None),
+    files: List[UploadFile] = File(...),
+    db: Session = Depends(get_db),
+):
+    """
+    客户管理 - 上传资料文件到知识库
+
+    与前端 ClientPage.vue 对齐：
+    - client_id: 客户ID
+    - category: 分类名称
+    - description: 描述
+    - files: 多个文件
+    """
+    from backend.services.ragflow_client import get_ragflow_client
+
+    try:
+        # 1. 验证客户存在
+        from backend.database.models import Client
+
+        client = db.query(Client).filter(Client.id == int(client_id)).first()
+        if not client:
+            raise HTTPException(status_code=404, detail="客户不存在")
+
+        # 2. 查找或创建分类（按名称匹配）
+        cat = db.query(KnowledgeCategory).filter(
+            KnowledgeCategory.name == category,
+            KnowledgeCategory.status == 1
+        ).first()
+
+        if not cat:
+            # 创建新分类及对应的 RAGFlow 知识库
+            ragflow_client = get_ragflow_client()
+            ragflow_result = ragflow_client.create_dataset(
+                name=category,
+                description=description or f"{client.name} - {category}"
+            )
+
+            if ragflow_result.get("code") != 0:
+                raise HTTPException(status_code=500, detail=f"RAGFlow创建知识库失败: {ragflow_result.get('message')}")
+
+            dataset_id = ragflow_result.get("data", {}).get("id")
+            if not dataset_id:
+                data_list = ragflow_result.get("data", []) if isinstance(ragflow_result.get("data"), list) else []
+                dataset_id = data_list[0].get("id") if data_list else ragflow_result.get("id")
+
+            if not dataset_id:
+                raise HTTPException(status_code=500, detail=f"RAGFlow返回的dataset_id为空: {ragflow_result}")
+
+            cat = KnowledgeCategory(
+                ragflow_dataset_id=str(dataset_id),
+                name=category,
+                industry=client.industry,
+                description=description or f"{client.name} 的资料",
+                sync_status="synced",
+                last_sync_at=datetime.now(),
+            )
+            db.add(cat)
+            db.commit()
+            db.refresh(cat)
+
+        # 3. 确保分类有 RAGFlow dataset_id
+        if not cat.ragflow_dataset_id:
+            ragflow_client = get_ragflow_client()
+            ragflow_result = ragflow_client.create_dataset(
+                name=category,
+                description=description or cat.description or ""
+            )
+            if ragflow_result.get("code") == 0:
+                dataset_id = ragflow_result.get("data", {}).get("id")
+                if not dataset_id:
+                    data_list = ragflow_result.get("data", []) if isinstance(ragflow_result.get("data"), list) else []
+                    dataset_id = data_list[0].get("id") if data_list else ragflow_result.get("id")
+                if dataset_id:
+                    cat.ragflow_dataset_id = str(dataset_id)
+                    cat.sync_status = "synced"
+                    cat.last_sync_at = datetime.now()
+                    db.commit()
+
+        if not cat.ragflow_dataset_id:
+            raise HTTPException(status_code=500, detail="分类未关联RAGFlow知识库，创建失败")
+
+        # 4. 上传每个文件到 RAGFlow（同时缓存文本文件内容用于提取）
+        ragflow_client = get_ragflow_client()
+        uploaded = []
+        failed = []
+        text_contents = []  # 缓存文本文件内容用于AI提取
+        uploaded_doc_ids = []  # 记录上传成功的RAGFlow文档ID
+
+        TEXT_EXTENSIONS = {".txt", ".md", ".csv", ".json", ".xml", ".html", ".htm", ".log"}
+
+        for file in files:
+            try:
+                file_content = await file.read()
+                file_name = file.filename or "unknown"
+                ext = os.path.splitext(file_name)[1].lower()
+
+                # 缓存文本文件内容
+                if ext in TEXT_EXTENSIONS:
+                    try:
+                        text_contents.append(file_content.decode("utf-8"))
+                    except UnicodeDecodeError:
+                        try:
+                            text_contents.append(file_content.decode("gbk"))
+                        except Exception:
+                            pass  # 无法解码，跳过
+
+                ragflow_result = ragflow_client.upload_document_bytes(
+                    dataset_id=cat.ragflow_dataset_id,
+                    file_content=file_content,
+                    file_name=file_name,
+                )
+
+                if ragflow_result.get("code") != 0:
+                    failed.append({"name": file_name, "error": ragflow_result.get("message", "上传失败")})
+                    continue
+
+                docs = ragflow_result.get("data", [])
+                if not docs:
+                    failed.append({"name": file_name, "error": "RAGFlow未返回文档信息"})
+                    continue
+
+                doc_id = docs[0].get("id")
+                if not doc_id:
+                    failed.append({"name": file_name, "error": "RAGFlow返回的文档ID为空"})
+                    continue
+
+                uploaded_doc_ids.append(doc_id)
+
+                # 5. 创建 SQLite 缓存记录
+                knowledge = Knowledge(
+                    ragflow_document_id=doc_id,
+                    ragflow_dataset_id=cat.ragflow_dataset_id,
+                    category_id=cat.id,
+                    title=file_name,
+                    content=f"客户: {client.name}, 分类: {category}, 文件: {file_name}",
+                    type="file",
+                    sync_status="synced",
+                    last_sync_at=datetime.now(),
+                )
+                db.add(knowledge)
+                db.commit()
+                db.refresh(knowledge)
+
+                uploaded.append({"id": knowledge.id, "name": file_name, "ragflow_document_id": doc_id})
+                logger.info(f"客户资料上传成功: client={client.name}, file={file_name}, doc_id={doc_id}")
+
+            except Exception as e:
+                failed.append({"name": file.filename or "unknown", "error": str(e)})
+                logger.error(f"文件上传失败: {file.filename}, error={e}")
+
+        # 6. 触发 RAGFlow 解析所有上传的文档
+        if uploaded_doc_ids:
+            try:
+                ragflow_client.parse_documents(cat.ragflow_dataset_id, uploaded_doc_ids)
+                logger.info(f"已触发RAGFlow解析: {len(uploaded_doc_ids)} 个文档")
+            except Exception as e:
+                logger.warning(f"触发RAGFlow解析失败（不影响上传结果）: {e}")
+
+        # 7. 从文本文件内容中提取客户信息（用于自动填充编辑表单）
+        extracted_info = {}
+        if text_contents:
+            try:
+                from backend.services.document_extractor import get_document_extractor
+
+                combined_text = "\n\n---\n\n".join(text_contents)
+                extractor = get_document_extractor()
+                extracted_info = extractor.extract_from_text(combined_text)
+                logger.info(f"客户信息提取完成: {list(extracted_info.keys()) if extracted_info else '无'}")
+            except Exception as e:
+                logger.warning(f"客户信息提取失败（不影响上传结果）: {e}")
+
+        return ApiResponse(
+            success=True,
+            data={
+                "uploaded": uploaded,
+                "failed": failed,
+                "total": len(files),
+                "success_count": len(uploaded),
+                "failed_count": len(failed),
+                "category_id": cat.id,
+                "category_name": cat.name,
+                "extracted_info": extracted_info if extracted_info else None,
+            },
+            message=f"上传完成: 成功 {len(uploaded)} 个, 失败 {len(failed)} 个",
+        )
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        db.rollback()
+        logger.error(f"客户资料上传失败: {e}")
         raise HTTPException(status_code=500, detail=str(e))
 
 
@@ -1399,7 +1598,8 @@ async def delete_ragflow_dataset(dataset_id: str):
 
         result = ragflow_client.delete_dataset(dataset_id)
 
-        if result.get("code") != 0:
+        # RAGFlow 删除成功时可能返回空响应或无 code 字段
+        if result.get("code") is not None and result.get("code") != 0:
             raise HTTPException(status_code=500, detail=result.get("message", "删除知识库失败"))
 
         return ApiResponse(
@@ -1619,7 +1819,8 @@ async def delete_ragflow_document(dataset_id: str, document_id: str):
 
         result = ragflow_client.delete_document(dataset_id, document_id)
 
-        if result.get("code") != 0:
+        # RAGFlow 删除成功时可能返回 code=0 或空响应，只要没有抛出异常就算成功
+        if result.get("code") is not None and result.get("code") != 0:
             raise HTTPException(status_code=500, detail=result.get("message", "删除文档失败"))
 
         return ApiResponse(

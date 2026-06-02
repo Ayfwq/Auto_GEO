@@ -208,7 +208,7 @@ import {
   Lightning, Plus, EditPen, Promotion, Clock, House, Platform,
   Key, FolderOpened, Timer, Setting
 } from '@element-plus/icons-vue'
-import { clientApi } from '@/services/api'
+import { clientApi, knowledgeApi, reportsApi, accountApi, autoPublishApi } from '@/services/api'
 import { ElMessage } from 'element-plus'
 
 const router = useRouter()
@@ -262,9 +262,47 @@ const recentActivities = ref([
 // 加载系统统计数据
 const loadStats = async () => {
   try {
-    // 加载客户统计
-    const clientStats = await clientApi.getStats()
-    stats.value.clients = clientStats.data?.total || 0
+    const results = await Promise.allSettled([
+      clientApi.getStats(),
+      knowledgeApi.getCategories({ limit: 100 }),
+      reportsApi.getOverview(),
+      reportsApi.getArticleStats(),
+      accountApi.getList({ limit: 1 }),
+      autoPublishApi.getTasks({ limit: 1 }),
+      reportsApi.getStats({ days: 1 }),
+    ])
+
+    const [clientRes, knowledgeRes, overviewRes, articleRes, accountRes, taskRes, todayRes] = results
+
+    if (clientRes.status === 'fulfilled') {
+      stats.value.clients = clientRes.value.data?.total || 0
+    }
+
+    if (knowledgeRes.status === 'fulfilled') {
+      const items = knowledgeRes.value.items || []
+      stats.value.knowledgeFiles = items.reduce((sum: number, cat: any) => sum + (cat.knowledge_count || 0), 0)
+    }
+
+    if (overviewRes.status === 'fulfilled') {
+      stats.value.keywords = overviewRes.value.total_keywords || 0
+      stats.value.indexed = overviewRes.value.keyword_found || 0
+    }
+
+    if (articleRes.status === 'fulfilled') {
+      stats.value.articles = articleRes.value.total || 0
+    }
+
+    if (accountRes.status === 'fulfilled') {
+      stats.value.accounts = accountRes.value.total || 0
+    }
+
+    if (taskRes.status === 'fulfilled') {
+      stats.value.publishTasks = taskRes.value.data?.total || 0
+    }
+
+    if (todayRes.status === 'fulfilled') {
+      stats.value.todayPublished = todayRes.value.publish_success_count || 0
+    }
   } catch (e) {
     console.error('加载统计失败', e)
   }

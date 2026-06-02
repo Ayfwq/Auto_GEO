@@ -444,6 +444,12 @@ class AIPlatformChecker(ABC):
             "[class*='response']",
             "[class*='result']",
             "[class*='content-body']",
+            "[class*='message-content']",
+            "[class*='bot-message']",
+            "[class*='reply-content']",
+            "[class*='conversation-turn']",
+            "[class*='chat-message']:last-of-type",
+            "[class*='message-item']:last-child [class*='content']",
         ]
 
         answer_text = ""
@@ -524,51 +530,70 @@ class AIPlatformChecker(ABC):
                 "点赞",
                 "点踩",
                 "分享",
+                "PPT 生成",
+                "图像生成",
+                "AI 写作",
+                "文档处理",
+                "网页摘要",
+                "视频理解",
+                "图片理解",
+                "录音笔",
+                "快捷方式",
+                "正在思考",
+                "参考来源",
             ]
 
             potential_answers = []
             current_block = []
+            consecutive_short = 0
 
             for line in lines:
                 # 过滤极短行
                 if len(line) < 5:
+                    consecutive_short += 1
                     continue
 
+                # 检测是否为 UI 菜单项（短行 + 匹配忽略关键词）
                 is_ignored = False
-                # 只有短行才检查忽略关键词，防止误伤长文中的正常词汇
                 if len(line) < 100:
                     for keyword in ignored_keywords:
                         if keyword in line:
                             is_ignored = True
                             break
 
-                if is_ignored:
-                    # 如果遇到忽略词，仅跳过该行，不要轻易打断当前文本块
-                    # 除非连续遇到多个忽略行，或者忽略行具有明显的分割性质（如"新对话"）
-                    # 这里简化处理：直接跳过，尽可能合并上下文
+                # 检测是否为纯 UI 元素：很短（< 20 字符）且看起来像菜单项
+                is_ui_element = False
+                if len(line) < 20 and not any(c in line for c in '，。！？；：、'):
+                    # 中文短词组，大概率是菜单/按钮
+                    is_ui_element = True
+
+                if is_ignored or is_ui_element:
+                    consecutive_short += 1
+                    # 连续超过 3 个 UI 行 → 分割块
+                    if consecutive_short >= 3 and current_block:
+                        potential_answers.append("\n".join(current_block))
+                        current_block = []
                     continue
 
-                # 过滤掉包含问题的行（避免把问题当成回答）
+                consecutive_short = 0
+
+                # 过滤掉包含问题的行
                 if question in line:
                     continue
 
-                # 将连续的非忽略行视为一个块
                 current_block.append(line)
 
             # 添加最后一个块
             if current_block:
                 potential_answers.append("\n".join(current_block))
 
-            # 尝试寻找最长的一段文本
-            # 改进：排除看起来像侧边栏菜单的块（多行且每行都很短）
+            # 寻找最长且质量最好的文本块
             longest_block = ""
             for block in potential_answers:
-                # 检查是否为疑似菜单/侧边栏
                 lines_in_block = block.split("\n")
+                # 跳过疑似侧边栏/菜单块
                 if len(lines_in_block) > 5:
-                    # 计算平均行长
                     avg_len = sum(len(l) for l in lines_in_block) / len(lines_in_block)
-                    # 如果平均行长很短（例如小于30字符），且包含多个换行，极大概率是侧边栏列表
                     if avg_len < 30:
                         self._log("debug", f"跳过疑似侧边栏块: 行数={len(lines_in_block)}, 平均长度={avg_len:.1f}")
                         continue

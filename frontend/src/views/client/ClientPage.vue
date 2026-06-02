@@ -750,10 +750,30 @@ const confirmUpload = async () => {
 
     const data = await response.json()
     if (data.success) {
-      ElMessage.success(`成功上传 ${fileList.value.length} 个文件`)
+      ElMessage.success(`成功上传 ${data.uploaded?.length || fileList.value.length} 个文件`)
       uploadDialogVisible.value = false
       fileList.value = []
       uploadForm.value = { category: '', description: '' }
+
+      // 如果从文档中提取到了客户信息，自动填充编辑表单
+      if (data.extracted_info && Object.keys(data.extracted_info).length > 0) {
+        const info = data.extracted_info
+        clientForm.value = {
+          id: currentClient.value.id,
+          name: info.company_name || currentClient.value.name,
+          company_name: info.company_name || currentClient.value.company_name || '',
+          contact_person: info.contact_person || currentClient.value.contact_person || '',
+          phone: info.phone || currentClient.value.phone || '',
+          email: info.email || currentClient.value.email || '',
+          industry: info.industry || currentClient.value.industry || '',
+          address: info.address || currentClient.value.address || '',
+          description: info.description || currentClient.value.description || '',
+          status: currentClient.value.status ?? 1
+        }
+        isEdit.value = true
+        dialogVisible.value = true
+        ElMessage.info('已从文档中提取客户信息，请确认并保存')
+      }
     } else {
       ElMessage.error(data.message || '上传失败')
     }

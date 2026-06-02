@@ -107,7 +107,8 @@ export const geoKeywordApi = {
   createKeyword: (projectId: number, data: any) => post(`/keywords/projects/${projectId}/keywords`, data),
   
   distill: (data: any) => post('/keywords/distill', data),
-  generateQuestions: (data: any) => post('/keywords/generate-questions', data)
+  generateQuestions: (data: any) => post('/keywords/generate-questions', data),
+  getKeywordQuestions: (keywordId: number) => get(`/keywords/${keywordId}/questions`)
 }
 
 // ==================== 3. GEO 文章 API ====================
