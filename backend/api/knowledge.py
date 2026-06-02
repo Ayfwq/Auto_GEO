@@ -20,6 +20,59 @@ from loguru import logger
 router = APIRouter(prefix="/api/knowledge", tags=["知识库管理"])
 
 
+CLIENT_UPLOAD_ALLOWED_EXTENSIONS = {".pdf", ".doc", ".docx", ".txt", ".md"}
+CLIENT_UPLOAD_MAX_FILES = 5
+CLIENT_UPLOAD_MAX_FILE_SIZE = 10 * 1024 * 1024
+CLIENT_UPLOAD_CATEGORY_LABELS = {
+    "company": "公司资料",
+    "product": "产品文档",
+    "industry": "行业报告",
+    "technical": "技术文档",
+    "other": "其他",
+}
+
+
+def _extract_ragflow_id(result: dict) -> Optional[str]:
+    """兼容 RAGFlow 不同版本的 id 返回格式。"""
+    data = result.get("data")
+    if isinstance(data, dict):
+        dataset_id = data.get("id")
+        if dataset_id:
+            return str(dataset_id)
+    if isinstance(data, list) and data:
+        dataset_id = data[0].get("id")
+        if dataset_id:
+            return str(dataset_id)
+    dataset_id = result.get("id")
+    return str(dataset_id) if dataset_id else None
+
+
+def _extract_ragflow_documents(result: dict) -> List[dict]:
+    """Normalize RAGFlow upload responses across versions."""
+    data = result.get("data")
+    if isinstance(data, list):
+        return [doc for doc in data if isinstance(doc, dict)]
+    if isinstance(data, dict):
+        for key in ("docs", "documents", "items", "list"):
+            docs = data.get(key)
+            if isinstance(docs, list):
+                return [doc for doc in docs if isinstance(doc, dict)]
+        if data.get("id"):
+            return [data]
+    if result.get("id"):
+        return [result]
+    return []
+
+
+def _build_client_upload_tags(client_id: int) -> str:
+    return f"source=client_upload,client_id={client_id}"
+
+
+def _safe_upload_filename(file_name: Optional[str]) -> str:
+    base_name = os.path.basename(file_name or "unknown")
+    return base_name or "unknown"
+
+
 # ==================== 请求/响应模型 ====================
 
 
@@ -638,40 +691,59 @@ async def upload_client_files(
         # 1. 验证客户存在
         from backend.database.models import Client
 
-        client = db.query(Client).filter(Client.id == int(client_id)).first()
+        try:
+            client_id_int = int(client_id)
+        except (TypeError, ValueError):
+            raise HTTPException(status_code=400, detail="客户ID格式不正确")
+
+        client = db.query(Client).filter(Client.id == client_id_int).first()
         if not client:
             raise HTTPException(status_code=404, detail="客户不存在")
 
-        # 2. 查找或创建分类（按名称匹配）
+        if not files:
+            raise HTTPException(status_code=400, detail="请至少上传一个文件")
+
+        if len(files) > CLIENT_UPLOAD_MAX_FILES:
+            raise HTTPException(status_code=400, detail=f"Too many files, max {CLIENT_UPLOAD_MAX_FILES}")
+
+        if category not in CLIENT_UPLOAD_CATEGORY_LABELS:
+            raise HTTPException(status_code=400, detail="资料分类不正确")
+
+        ragflow_client = get_ragflow_client()
+        if not ragflow_client.is_configured():
+            raise HTTPException(status_code=500, detail="RAGFlow未配置，请先配置RAGFLOW_BASE_URL和RAGFLOW_API_KEY")
+
+        category_label = CLIENT_UPLOAD_CATEGORY_LABELS[category]
+        client_display_name = client.company_name or client.name
+        client_tags = _build_client_upload_tags(client.id)
+        dataset_name = f"{client_display_name}-\u5ba2\u6237\u77e5\u8bc6\u5e93"[:200]
+
+        # 2. 查找或创建客户专属分类，避免不同客户共用“公司资料”等通用知识库
         cat = db.query(KnowledgeCategory).filter(
-            KnowledgeCategory.name == category,
+            KnowledgeCategory.tags == client_tags,
             KnowledgeCategory.status == 1
         ).first()
 
         if not cat:
             # 创建新分类及对应的 RAGFlow 知识库
-            ragflow_client = get_ragflow_client()
             ragflow_result = ragflow_client.create_dataset(
-                name=category,
-                description=description or f"{client.name} - {category}"
+                name=dataset_name,
+                description=f"{client_display_name} \u5ba2\u6237\u8d44\u6599\u77e5\u8bc6\u5e93"
             )
 
             if ragflow_result.get("code") != 0:
                 raise HTTPException(status_code=500, detail=f"RAGFlow创建知识库失败: {ragflow_result.get('message')}")
 
-            dataset_id = ragflow_result.get("data", {}).get("id")
-            if not dataset_id:
-                data_list = ragflow_result.get("data", []) if isinstance(ragflow_result.get("data"), list) else []
-                dataset_id = data_list[0].get("id") if data_list else ragflow_result.get("id")
-
+            dataset_id = _extract_ragflow_id(ragflow_result)
             if not dataset_id:
                 raise HTTPException(status_code=500, detail=f"RAGFlow返回的dataset_id为空: {ragflow_result}")
 
             cat = KnowledgeCategory(
                 ragflow_dataset_id=str(dataset_id),
-                name=category,
+                name=dataset_name,
                 industry=client.industry,
-                description=description or f"{client.name} 的资料",
+                description=f"{client_display_name} \u5ba2\u6237\u8d44\u6599\u77e5\u8bc6\u5e93",
+                tags=client_tags,
                 sync_status="synced",
                 last_sync_at=datetime.now(),
             )
@@ -681,16 +753,12 @@ async def upload_client_files(
 
         # 3. 确保分类有 RAGFlow dataset_id
         if not cat.ragflow_dataset_id:
-            ragflow_client = get_ragflow_client()
             ragflow_result = ragflow_client.create_dataset(
-                name=category,
-                description=description or cat.description or ""
+                name=dataset_name,
+                description=cat.description or f"{client_display_name} \u5ba2\u6237\u8d44\u6599\u77e5\u8bc6\u5e93"
             )
             if ragflow_result.get("code") == 0:
-                dataset_id = ragflow_result.get("data", {}).get("id")
-                if not dataset_id:
-                    data_list = ragflow_result.get("data", []) if isinstance(ragflow_result.get("data"), list) else []
-                    dataset_id = data_list[0].get("id") if data_list else ragflow_result.get("id")
+                dataset_id = _extract_ragflow_id(ragflow_result)
                 if dataset_id:
                     cat.ragflow_dataset_id = str(dataset_id)
                     cat.sync_status = "synced"
@@ -701,29 +769,39 @@ async def upload_client_files(
             raise HTTPException(status_code=500, detail="分类未关联RAGFlow知识库，创建失败")
 
         # 4. 上传每个文件到 RAGFlow（同时缓存文本文件内容用于提取）
-        ragflow_client = get_ragflow_client()
         uploaded = []
         failed = []
         text_contents = []  # 缓存文本文件内容用于AI提取
         uploaded_doc_ids = []  # 记录上传成功的RAGFlow文档ID
 
-        TEXT_EXTENSIONS = {".txt", ".md", ".csv", ".json", ".xml", ".html", ".htm", ".log"}
-
         for file in files:
+            file_name = _safe_upload_filename(file.filename)
             try:
                 file_content = await file.read()
-                file_name = file.filename or "unknown"
                 ext = os.path.splitext(file_name)[1].lower()
 
-                # 缓存文本文件内容
-                if ext in TEXT_EXTENSIONS:
-                    try:
-                        text_contents.append(file_content.decode("utf-8"))
-                    except UnicodeDecodeError:
-                        try:
-                            text_contents.append(file_content.decode("gbk"))
-                        except Exception:
-                            pass  # 无法解码，跳过
+                if ext not in CLIENT_UPLOAD_ALLOWED_EXTENSIONS:
+                    failed.append({"name": file_name, "error": "不支持的文件格式"})
+                    continue
+
+                if not file_content:
+                    failed.append({"name": file_name, "error": "文件内容为空"})
+                    continue
+
+                if len(file_content) > CLIENT_UPLOAD_MAX_FILE_SIZE:
+                    failed.append({"name": file_name, "error": "文件大小不能超过10MB"})
+                    continue
+
+                # 本地先抽文本用于客户信息提取；RAGFlow仍然保存完整原文件
+                try:
+                    from backend.services.document_extractor import get_document_extractor
+
+                    extractor = get_document_extractor()
+                    extracted_text = extractor.extract_text_from_file_bytes(file_content, file_name)
+                    if extracted_text:
+                        text_contents.append(extracted_text)
+                except Exception as e:
+                    logger.warning(f"本地读取上传文件文本失败（不影响入库）: {file_name}, error={e}")
 
                 ragflow_result = ragflow_client.upload_document_bytes(
                     dataset_id=cat.ragflow_dataset_id,
@@ -735,7 +813,7 @@ async def upload_client_files(
                     failed.append({"name": file_name, "error": ragflow_result.get("message", "上传失败")})
                     continue
 
-                docs = ragflow_result.get("data", [])
+                docs = _extract_ragflow_documents(ragflow_result)
                 if not docs:
                     failed.append({"name": file_name, "error": "RAGFlow未返回文档信息"})
                     continue
@@ -753,8 +831,11 @@ async def upload_client_files(
                     ragflow_dataset_id=cat.ragflow_dataset_id,
                     category_id=cat.id,
                     title=file_name,
-                    content=f"客户: {client.name}, 分类: {category}, 文件: {file_name}",
-                    type="file",
+                    content=(
+                        f"client_id={client.id}; category={category}; "
+                        f"category_label={category_label}; description={description or ''}; file={file_name}"
+                    ),
+                    type=category,
                     sync_status="synced",
                     last_sync_at=datetime.now(),
                 )
@@ -762,12 +843,18 @@ async def upload_client_files(
                 db.commit()
                 db.refresh(knowledge)
 
-                uploaded.append({"id": knowledge.id, "name": file_name, "ragflow_document_id": doc_id})
+                uploaded.append({
+                    "id": knowledge.id,
+                    "name": file_name,
+                    "category": category,
+                    "ragflow_document_id": doc_id,
+                    "ragflow_dataset_id": cat.ragflow_dataset_id,
+                })
                 logger.info(f"客户资料上传成功: client={client.name}, file={file_name}, doc_id={doc_id}")
 
             except Exception as e:
-                failed.append({"name": file.filename or "unknown", "error": str(e)})
-                logger.error(f"文件上传失败: {file.filename}, error={e}")
+                failed.append({"name": file_name, "error": str(e)})
+                logger.error(f"文件上传失败: {file_name}, error={e}")
 
         # 6. 触发 RAGFlow 解析所有上传的文档
         if uploaded_doc_ids:
@@ -779,16 +866,24 @@ async def upload_client_files(
 
         # 7. 从文本文件内容中提取客户信息（用于自动填充编辑表单）
         extracted_info = {}
-        if text_contents:
-            try:
-                from backend.services.document_extractor import get_document_extractor
+        try:
+            from backend.services.document_extractor import get_document_extractor
 
+            extractor = get_document_extractor()
+            if text_contents:
                 combined_text = "\n\n---\n\n".join(text_contents)
-                extractor = get_document_extractor()
                 extracted_info = extractor.extract_from_text(combined_text)
-                logger.info(f"客户信息提取完成: {list(extracted_info.keys()) if extracted_info else '无'}")
-            except Exception as e:
-                logger.warning(f"客户信息提取失败（不影响上传结果）: {e}")
+
+            # 如果本地没提取到，尝试从已入库的 RAGFlow 文档内容中取；解析可能异步，失败不影响上传结果
+            if not extracted_info and uploaded_doc_ids:
+                for doc_id in uploaded_doc_ids:
+                    extracted_info = extractor.extract_from_ragflow_document(cat.ragflow_dataset_id, doc_id, ragflow_client)
+                    if extracted_info:
+                        break
+
+            logger.info(f"客户信息提取完成: {list(extracted_info.keys()) if extracted_info else '无'}")
+        except Exception as e:
+            logger.warning(f"客户信息提取失败（不影响上传结果）: {e}")
 
         return ApiResponse(
             success=True,
@@ -800,6 +895,8 @@ async def upload_client_files(
                 "failed_count": len(failed),
                 "category_id": cat.id,
                 "category_name": cat.name,
+                "category_label": category_label,
+                "ragflow_dataset_id": cat.ragflow_dataset_id,
                 "extracted_info": extracted_info if extracted_info else None,
             },
             message=f"上传完成: 成功 {len(uploaded)} 个, 失败 {len(failed)} 个",

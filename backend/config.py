@@ -534,6 +534,11 @@ N8N_CALLBACK_URL = os.getenv("N8N_CALLBACK_URL", f"http://{HOST}:{PORT}/api/geo/
 DEEPSEEK_API_KEY = os.getenv("DEEPSEEK_API_KEY", "")
 DEEPSEEK_API_URL = os.getenv("DEEPSEEK_API_URL", "https://api.deepseek.com/v1")
 
+# GLM API配置（用于客户资料结构化提取，优先级高于 DeepSeek）
+GLM_API_KEY = os.getenv("GLM_API_KEY", "")
+GLM_API_URL = os.getenv("GLM_API_URL", "https://open.bigmodel.cn/api/paas/v4")
+GLM_MODEL = os.getenv("GLM_MODEL", "glm-4-flash-250414")
+
 # ==================== RAGFlow 配置 ====================
 # RAGFlow 服务地址
 RAGFLOW_BASE_URL = os.getenv("RAGFLOW_BASE_URL", "https://ragflow.xinzhixietong.com")

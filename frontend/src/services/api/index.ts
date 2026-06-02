@@ -299,7 +299,14 @@ export const clientApi = {
   getStats: () => get<any>('/clients/stats/overview'),
 
   // 获取行业列表
-  getIndustries: () => get<any>('/clients/indicators/list')
+  getIndustries: () => get<any>('/clients/indicators/list'),
+
+  // 上传客户资料到RAGFlow知识库
+  uploadFiles: (formData: FormData) =>
+    post<any>('/knowledge/upload', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+      timeout: 300000
+    })
 }
 
 // ==================== 9. 自动发布任务 API ====================
