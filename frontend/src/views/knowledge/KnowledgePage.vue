@@ -66,6 +66,7 @@
           <div class="dataset-info">
             <h3 class="dataset-name">{{ dataset.name }}</h3>
             <p class="dataset-desc">{{ dataset.description || '暂无描述' }}</p>
+            <p v-if="dataset.embedding_model" class="dataset-model" :title="dataset.embedding_model">{{ dataset.embedding_model }}</p>
             <div class="dataset-stats">
               <span class="stat-badge">
                 <svg viewBox="0 0 16 16" fill="currentColor" width="12">
@@ -144,6 +145,9 @@
               <el-tag :type="getDocStatusType(doc.run_status)" size="small">
                 {{ getDocStatusLabel(doc.run_status) }}
               </el-tag>
+              <span v-if="doc.progress_msg" class="doc-error" :title="doc.progress_msg">
+                {{ formatProgressMessage(doc.progress_msg) }}
+              </span>
               <span class="doc-size">{{ formatFileSize(doc.size) }}</span>
               <span class="doc-type">{{ doc.type.toUpperCase() }}</span>
             </div>
@@ -261,6 +265,7 @@ interface RAGFlowDataset {
   id: string
   name: string
   description?: string
+  embedding_model?: string
   document_count: number
   chunk_count: number
   created_at: string
@@ -274,9 +279,12 @@ interface RAGFlowDocument {
   size: number
   run_status: string
   chunk_method: string
+  progress_msg?: string
   created_at: string
   updated_at: string
 }
+
+type TagType = 'success' | 'primary' | 'warning' | 'info' | 'danger'
 
 // ==================== 状态 ====================
 const ragflowConnected = ref(false)
@@ -484,25 +492,33 @@ const handleUploadChange = async (uploadOptions: any) => {
 
 // ==================== 工具函数 ====================
 const getDocStatusLabel = (status: string): string => {
+  const value = String(status)
   const map: Record<string, string> = {
     'UNSTART': '等待中', '0': '等待中',
-    'RUNNING': '解析中', '2': '解析中',
+    'RUNNING': '解析中', '1': '解析中',
     'DONE': '已完成', '3': '已完成', 'COMPLETE': '已完成',
-    'CANCEL': '已取消',
+    'CANCEL': '已取消', '2': '已取消',
     'FAIL': '失败', '4': '失败',
   }
-  return map[status] || '未知'
+  return map[value] || '未知'
 }
 
-const getDocStatusType = (status: string): string => {
-  const map: Record<string, string> = {
+const getDocStatusType = (status: string): TagType => {
+  const value = String(status)
+  const map: Record<string, TagType> = {
     'UNSTART': 'info', '0': 'info',
-    'RUNNING': 'warning', '2': 'warning',
+    'RUNNING': 'warning', '1': 'warning',
     'DONE': 'success', '3': 'success', 'COMPLETE': 'success',
-    'CANCEL': 'info',
+    'CANCEL': 'info', '2': 'info',
     'FAIL': 'danger', '4': 'danger',
   }
-  return map[status] || 'info'
+  return map[value] || 'info'
+}
+
+const formatProgressMessage = (message: string): string => {
+  const lines = message.split('\n').map(line => line.trim()).filter(Boolean)
+  const errorLine = lines.find(line => line.includes('[ERROR]')) || lines[lines.length - 1] || message
+  return errorLine.replace(/^\d{2}:\d{2}:\d{2}\s*/, '').slice(0, 80)
 }
 
 const formatFileSize = (bytes: number): string => {
@@ -692,6 +708,16 @@ onMounted(() => {
       line-height: 1.4;
     }
 
+    .dataset-model {
+      margin: -6px 0 10px 0;
+      max-width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-size: 12px;
+      color: #64748b;
+    }
+
     .dataset-stats {
       display: flex;
       gap: 12px;
@@ -781,6 +807,15 @@ onMounted(() => {
     .doc-size, .doc-type {
       font-size: 12px;
       color: #9ca3af;
+    }
+
+    .doc-error {
+      max-width: 260px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-size: 12px;
+      color: #dc2626;
     }
   }
 

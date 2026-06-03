@@ -18,6 +18,7 @@ from loguru import logger
 from sqlalchemy.orm import Session
 
 from backend.database.models import GeoArticle, Keyword, Account, PublishRecord
+from backend.services.geo_knowledge_service import GeoKnowledgeService
 from backend.services.n8n_service import get_n8n_service
 from backend.services.playwright.publishers.base import get_publisher
 from backend.services.crypto import decrypt_storage_state
@@ -85,11 +86,32 @@ class GeoArticleService:
         try:
             # 3. 调用 n8n AI 平台（异步模式）
             gen_log.info(f"🛰️ 正在外发 AI 请求 (关键词: {kw_text})，使用异步回调模式...")
+            knowledge_service = GeoKnowledgeService(self.db)
+            base_requirements = (
+                f"围绕【{company_name}】编写，风格专业商务，适合 B2B 企业发布。"
+                "文章应自然覆盖用户搜索意图、行业痛点、解决方案和企业优势。"
+            )
+            rag_context = knowledge_service.build_context_for_keyword(
+                keyword_id=keyword_id,
+                company_name=company_name,
+            )
+            requirements = knowledge_service.build_requirements(
+                base_requirements=base_requirements,
+                rag_context=rag_context,
+            )
+            gen_log.info(
+                "GEO RAG context: article_id={}, enabled={}, datasets={}, chunks={}, warnings={}",
+                article.id,
+                rag_context.get("enabled"),
+                len(rag_context.get("dataset_ids", [])),
+                len(rag_context.get("chunks", [])),
+                rag_context.get("warnings", []),
+            )
             n8n = await get_n8n_service()
             n8n_res = await n8n.generate_geo_article(
                 keyword=kw_text,
                 company_name=company_name,
-                requirements=f"围绕【{company_name}】编写，风格专业商务。",
+                requirements=requirements,
                 word_count=1200,
                 # 传递回调URL和article_id，n8n完成后将结果回调通知
                 callback_url=None,

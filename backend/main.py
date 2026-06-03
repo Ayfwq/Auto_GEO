@@ -40,6 +40,7 @@ import backend.api.browser as browser  # 本地浏览器桥接
 import backend.api.deployment as deployment  # 部署配置
 import backend.api.user as user  # 用户管理
 import backend.api.admin as admin  # 管理员配置
+import backend.api.feishu as feishu  # 飞书机器人
 
 # 导入服务组件
 from backend.services.websocket_manager import ws_manager
@@ -124,6 +125,14 @@ async def lifespan(app: FastAPI):
         f"已注册 {len([k for k in PLATFORMS.keys() if k in ['zhihu', 'baijiahao', 'sohu', 'toutiao', 'xiaohongshu', 'douyin']])} 个平台发布器"
     )
 
+    # 6. 初始化飞书机器人客户端
+    from backend.services.feishu_client import get_feishu_client
+    feishu_client = get_feishu_client()
+    if feishu_client.is_configured:
+        logger.bind(module="飞书机器人").success("飞书机器人已就绪")
+    else:
+        logger.bind(module="飞书机器人").info("飞书机器人未配置，跳过初始化")
+
     yield
 
     # ---------------- 关闭阶段 ----------------
@@ -132,6 +141,7 @@ async def lifespan(app: FastAPI):
     await playwright_mgr.stop()
     n8n_service = await get_n8n_service()
     await n8n_service.close()
+    await feishu_client.close()
     logger.info("服务已安全关闭")
 
 
@@ -187,6 +197,7 @@ app.include_router(browser.router)  # 本地浏览器桥接
 app.include_router(deployment.router)  # 部署配置
 app.include_router(user.router)  # 用户认证
 app.include_router(admin.router)  # 管理员配置
+app.include_router(feishu.router)  # 飞书机器人
 
 
 # ==================== WebSocket 端点 ====================

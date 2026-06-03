@@ -751,7 +751,20 @@ async def upload_client_files(
             db.commit()
             db.refresh(cat)
 
-        # 3. 确保分类有 RAGFlow dataset_id
+        # 3. 确保分类有 RAGFlow dataset_id；如果 RAGFlow 端知识库已被删除，则重建并回写本地记录
+        if cat.ragflow_dataset_id:
+            dataset_check = ragflow_client.get_dataset(cat.ragflow_dataset_id)
+            if dataset_check.get("code") != 0:
+                logger.warning(
+                    f"客户知识库在RAGFlow中不存在，将重新创建: client={client.id}, "
+                    f"dataset_id={cat.ragflow_dataset_id}, error={dataset_check.get('message')}"
+                )
+                cat.ragflow_dataset_id = None
+                cat.sync_status = "missing"
+                cat.last_sync_at = datetime.now()
+                db.commit()
+
+        # 4. 确保分类有 RAGFlow dataset_id
         if not cat.ragflow_dataset_id:
             ragflow_result = ragflow_client.create_dataset(
                 name=dataset_name,
@@ -768,7 +781,7 @@ async def upload_client_files(
         if not cat.ragflow_dataset_id:
             raise HTTPException(status_code=500, detail="分类未关联RAGFlow知识库，创建失败")
 
-        # 4. 上传每个文件到 RAGFlow（同时缓存文本文件内容用于提取）
+        # 5. 上传每个文件到 RAGFlow（同时缓存文本文件内容用于提取）
         uploaded = []
         failed = []
         text_contents = []  # 缓存文本文件内容用于AI提取
@@ -1515,6 +1528,7 @@ async def list_ragflow_datasets(
                 "id": ds.get("id"),
                 "name": ds.get("name"),
                 "description": ds.get("description", ""),
+                "embedding_model": ds.get("embedding_model", ""),
                 "chunk_count": ds.get("chunk_count", ds.get("chunk_num", 0)),
                 "document_count": ds.get("document_count", ds.get("document_num", 0)),
                 "created_at": ds.get("create_time", ds.get("create_date", "")),
@@ -1577,7 +1591,8 @@ async def create_ragflow_dataset(data: RAGFlowDatasetCreate):
             data={
                 "id": dataset_id,
                 "name": data.name,
-                "description": data.description
+                "description": data.description,
+                "embedding_model": dataset_info.get("embedding_model", "")
             },
             message=f"知识库 '{data.name}' 创建成功"
         )
@@ -1621,6 +1636,7 @@ async def get_ragflow_dataset(dataset_id: str):
                 "id": dataset.get("id"),
                 "name": dataset.get("name"),
                 "description": dataset.get("description", ""),
+                "embedding_model": dataset.get("embedding_model", ""),
                 "chunk_count": dataset.get("chunk_count", dataset.get("chunk_num", 0)),
                 "document_count": dataset.get("document_count", dataset.get("document_num", 0)),
                 "created_at": dataset.get("create_time", dataset.get("create_date", "")),
@@ -1777,6 +1793,7 @@ async def list_ragflow_documents(
                 "chunk_count": doc.get("chunk_count", 0),
                 "chunk_method": doc.get("chunk_method", doc.get("parser_id", "naive")),
                 "progress": doc.get("progress", 0),
+                "progress_msg": doc.get("progress_msg", doc.get("message", "")),
                 "created_at": doc.get("create_time", doc.get("create_date", "")),
                 "updated_at": doc.get("update_time", doc.get("update_date", "")),
             })
@@ -1842,6 +1859,7 @@ async def get_ragflow_document(dataset_id: str, document_id: str):
                 "chunk_count": doc.get("chunk_count", 0),
                 "chunk_method": doc.get("chunk_method", doc.get("parser_id", "naive")),
                 "progress": doc.get("progress", 0),
+                "progress_msg": doc.get("progress_msg", doc.get("message", "")),
                 "created_at": doc.get("create_time", doc.get("create_date", "")),
                 "updated_at": doc.get("update_time", doc.get("update_date", "")),
             },

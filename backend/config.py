@@ -553,6 +553,8 @@ if not RAGFLOW_API_KEY:
 RAGFLOW_DATASET_ID = os.getenv("RAGFLOW_DATASET_ID", "dff2935cfc2011f0b36f0e3309b7ec55")
 # RAGFlow 知识库名称（自动创建时使用）
 RAGFLOW_DATASET_NAME = os.getenv("RAGFLOW_DATASET_NAME", "reference_articles_kb")
+# RAGFlow 知识库解析使用的向量模型；为空时客户端会尝试复用已有知识库的模型
+RAGFLOW_EMBEDDING_MODEL = os.getenv("RAGFLOW_EMBEDDING_MODEL", "text-embedding-v4@Tongyi-Qianwen")
 # 去重相似度阈值
 RAGFLOW_DUPLICATE_THRESHOLD = float(os.getenv("RAGFLOW_DUPLICATE_THRESHOLD", "0.85"))
 # 检索返回数量
@@ -588,3 +590,10 @@ AI_PLATFORMS = {
 # 收录检测定时任务配置
 INDEX_CHECK_HOUR = 2  # 每天凌晨2点执行
 INDEX_CHECK_MINUTE = 0
+
+# ==================== 飞书配置 ====================
+FEISHU_APP_ID = os.getenv("FEISHU_APP_ID", "")
+FEISHU_APP_SECRET = os.getenv("FEISHU_APP_SECRET", "")
+FEISHU_VERIFICATION_TOKEN = os.getenv("FEISHU_VERIFICATION_TOKEN", "")
+FEISHU_ENCRYPT_KEY = os.getenv("FEISHU_ENCRYPT_KEY", "")
+FEISHU_BOT_NAME = os.getenv("FEISHU_BOT_NAME", "AutoGeo助手")

@@ -32,6 +32,7 @@ class RAGFlowClient:
         self.base_url = base_url or os.getenv("RAGFLOW_BASE_URL", "http://localhost:9380")
         self.api_key = api_key or os.getenv("RAGFLOW_API_KEY", "")
         self.dataset_id = os.getenv("RAGFLOW_DATASET_ID", "")
+        self.embedding_model = os.getenv("RAGFLOW_EMBEDDING_MODEL", "text-embedding-v4@Tongyi-Qianwen")
 
         self.session = requests.Session()
         self.session.headers.update({"Authorization": f"Bearer {self.api_key}", "Content-Type": "application/json"})
@@ -44,6 +45,80 @@ class RAGFlowClient:
         return bool(self.api_key and self.base_url)
 
     # ==================== 知识库管理 ====================
+
+    def _extract_datasets(self, result: Dict) -> List[Dict]:
+        data = result.get("data", [])
+        if isinstance(data, list):
+            return [item for item in data if isinstance(item, dict)]
+        if isinstance(data, dict):
+            for key in ("items", "datasets", "list"):
+                items = data.get(key)
+                if isinstance(items, list):
+                    return [item for item in items if isinstance(item, dict)]
+        return []
+
+    def _resolve_embedding_model(self, tenant_id: str = None) -> str:
+        if self.embedding_model:
+            return self.embedding_model
+
+        if not tenant_id:
+            return ""
+
+        result = self.list_datasets(page=1, page_size=100)
+        if result.get("code") != 0:
+            return ""
+
+        for dataset in self._extract_datasets(result):
+            if dataset.get("tenant_id") != tenant_id:
+                continue
+            embedding_model = dataset.get("embedding_model")
+            if embedding_model:
+                self.embedding_model = str(embedding_model)
+                logger.info(f"复用已有 RAGFlow 向量模型: {self.embedding_model}")
+                return self.embedding_model
+
+        return ""
+
+    def ensure_dataset_embedding_model(self, dataset_id: str) -> Dict:
+        result = self.get_dataset(dataset_id)
+        if result.get("code") != 0:
+            return result
+
+        data = result.get("data", {})
+        current_embedding_model = data.get("embedding_model") if isinstance(data, dict) else None
+        if current_embedding_model:
+            if self.embedding_model and current_embedding_model != self.embedding_model:
+                update_result = self.update_dataset(dataset_id, embedding_model=self.embedding_model)
+                if update_result.get("code") == 0:
+                    logger.info(
+                        f"已更新知识库 RAGFlow 向量模型: dataset_id={dataset_id}, "
+                        f"from={current_embedding_model}, to={self.embedding_model}"
+                    )
+                return update_result
+            return result
+
+        tenant_id = data.get("tenant_id") if isinstance(data, dict) else None
+        embedding_model = self._resolve_embedding_model(tenant_id=tenant_id)
+        if not embedding_model:
+            return {
+                "code": -1,
+                "message": "当前 RAGFlow 租户未配置可用 embedding 模型，请先在 RAGFlow 中设置默认向量模型",
+            }
+
+        update_result = self.update_dataset(dataset_id, embedding_model=embedding_model)
+        if update_result.get("code") == 0:
+            logger.info(f"已为知识库绑定 RAGFlow 向量模型: dataset_id={dataset_id}, model={embedding_model}")
+        return update_result
+
+    def try_bind_dataset_embedding_model(self, dataset_id: str) -> Dict:
+        """Best-effort bind; upload should still proceed if RAGFlow rejects the model."""
+        result = self.ensure_dataset_embedding_model(dataset_id)
+        if result.get("code") != 0:
+            logger.warning(
+                f"绑定 RAGFlow 向量模型失败，将继续上传文件: "
+                f"dataset_id={dataset_id}, model={self.embedding_model}, message={result.get('message')}"
+            )
+        return result
 
     def create_dataset(self, name: str, description: str = None) -> Dict:
         """
@@ -63,6 +138,9 @@ class RAGFlowClient:
         }
         if description:
             payload["description"] = description
+        embedding_model = self._resolve_embedding_model()
+        if embedding_model:
+            payload["embedding_model"] = embedding_model
 
         try:
             resp = self.session.post(f"{self.base_url}/api/v1/datasets", json=payload, timeout=self.timeout)
@@ -116,7 +194,13 @@ class RAGFlowClient:
             logger.error(f"获取知识库详情失败: {e}")
             return {"code": -1, "message": str(e)}
 
-    def update_dataset(self, dataset_id: str, name: str = None, description: str = None) -> Dict:
+    def update_dataset(
+        self,
+        dataset_id: str,
+        name: str = None,
+        description: str = None,
+        embedding_model: str = None,
+    ) -> Dict:
         """
         更新知识库
 
@@ -134,6 +218,8 @@ class RAGFlowClient:
                 payload["name"] = name
             if description:
                 payload["description"] = description
+            if embedding_model:
+                payload["embedding_model"] = embedding_model
 
             if not payload:
                 return {"code": 0, "message": "无需更新"}
@@ -158,9 +244,13 @@ class RAGFlowClient:
             API 响应
         """
         try:
-            resp = self.session.delete(f"{self.base_url}/api/v1/datasets/{dataset_id}", timeout=self.timeout)
+            resp = self.session.delete(
+                f"{self.base_url}/api/v1/datasets",
+                json={"ids": [dataset_id]},
+                timeout=self.timeout,
+            )
             resp.raise_for_status()
-            result = resp.json()
+            result = resp.json() if resp.content else {"code": 0, "data": {"ids": [dataset_id]}}
             logger.info(f"删除知识库成功: {dataset_id}")
             return result
         except Exception as e:
@@ -207,6 +297,8 @@ class RAGFlowClient:
             API 响应
         """
         try:
+            self.try_bind_dataset_embedding_model(dataset_id)
+
             # 创建临时文件内容
             file_content = f"# {title}\n\n{content}"
             file_name = f"{title[:50]}.txt"
@@ -250,6 +342,8 @@ class RAGFlowClient:
             API 响应
         """
         try:
+            self.try_bind_dataset_embedding_model(dataset_id)
+
             import os
             from pathlib import Path
 
@@ -320,6 +414,8 @@ class RAGFlowClient:
             API 响应
         """
         try:
+            self.try_bind_dataset_embedding_model(dataset_id)
+
             from pathlib import Path
 
             # 确定文件MIME类型
@@ -485,10 +581,12 @@ class RAGFlowClient:
         """
         try:
             resp = self.session.delete(
-                f"{self.base_url}/api/v1/datasets/{dataset_id}/documents/{document_id}", timeout=self.timeout
+                f"{self.base_url}/api/v1/datasets/{dataset_id}/documents",
+                json={"ids": [document_id]},
+                timeout=self.timeout,
             )
             resp.raise_for_status()
-            result = resp.json()
+            result = resp.json() if resp.content else {"code": 0, "data": {"ids": [document_id]}}
             logger.info(f"删除文档成功: {document_id}")
             return result
         except Exception as e:
