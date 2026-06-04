@@ -1994,6 +1994,7 @@ async def upload_ragflow_document(
     dataset_id: str,
     file: UploadFile = File(...),
     title: Optional[str] = Form(None),
+    auto_parse: Optional[str] = Form("true"),
     db: Session = Depends(get_db)
 ):
     """
@@ -2003,6 +2004,7 @@ async def upload_ragflow_document(
         dataset_id: 知识库 ID
         file: 上传的文件
         title: 自定义标题（可选）
+        auto_parse: 是否自动触发解析 (true/false, 默认true)
         db: 数据库会话
 
     Returns:
@@ -2016,15 +2018,20 @@ async def upload_ragflow_document(
         if not ragflow_client.is_configured():
             raise HTTPException(status_code=400, detail="RAGFlow 未配置")
 
-        # 读取文件内容
+        # 读取文件内容 (限制50MB防止内存溢出)
         file_content = await file.read()
+        if len(file_content) > 50 * 1024 * 1024:
+            raise HTTPException(status_code=413, detail="文件大小超过50MB限制")
+
         file_name = title or file.filename
 
         # 上传到 RAGFlow
+        do_parse = auto_parse.lower() != "false"
         result = ragflow_client.upload_document_bytes(
             dataset_id=dataset_id,
             file_content=file_content,
-            file_name=file_name
+            file_name=file_name,
+            do_parse=do_parse
         )
 
         if result.get("code") != 0:
@@ -2049,8 +2056,15 @@ async def upload_ragflow_document(
     except HTTPException:
         raise
     except Exception as e:
-        logger.error(f"上传 RAGFlow 文档失败: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        error_msg = str(e)
+        logger.error(f"上传 RAGFlow 文档失败: {error_msg}")
+        # 区分不同类型的错误
+        if "Connection" in error_msg or "connect" in error_msg.lower():
+            raise HTTPException(status_code=503, detail=f"RAGFlow 服务不可达: {error_msg}")
+        elif "timeout" in error_msg.lower():
+            raise HTTPException(status_code=504, detail=f"RAGFlow 响应超时: {error_msg}")
+        else:
+            raise HTTPException(status_code=500, detail=error_msg)
 
 
 @router.get("/ragflow/datasets/{dataset_id}/chunks", response_model=ApiResponse)

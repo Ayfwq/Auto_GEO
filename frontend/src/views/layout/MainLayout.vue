@@ -208,9 +208,9 @@ const menuRoutes = computed(() => {
   })
 })
 
-// 当前激活的菜单key
+// 当前激活的菜单key —— 去掉开头 / 以匹配 el-menu-item 的 index
 const activeMenuKey = computed(() => {
-  return route.path
+  return route.path.replace(/^\//, '')
 })
 
 // 当前页面标题

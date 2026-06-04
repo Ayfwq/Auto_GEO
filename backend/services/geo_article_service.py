@@ -12,6 +12,8 @@ GEO文章业务服务 - 工业加固修复版 (v2.7)
 import asyncio
 import random
 import json
+import re
+import zlib
 from typing import Any, Dict, Optional, List
 from datetime import datetime
 from loguru import logger
@@ -34,6 +36,31 @@ chk_log = logger.bind(module="监测站")
 class GeoArticleService:
     def __init__(self, db: Session):
         self.db = db
+
+    def _stabilize_image_urls(self, content: str, article_id: int) -> str:
+        """
+        给动态图源补稳定 lock，避免预览和发布两次请求拿到不同图片。
+        只处理 loremflickr，保留其它图片源原样。
+        """
+        if not content:
+            return content
+
+        counter = 0
+
+        def replace_url(match):
+            nonlocal counter
+            url = match.group(1)
+            if "loremflickr.com" not in url or "lock=" in url:
+                return match.group(0)
+
+            counter += 1
+            seed_text = f"{article_id}:{counter}:{url}"
+            lock = zlib.crc32(seed_text.encode("utf-8")) % 9999 + 1
+            separator = "&" if "?" in url else "?"
+            stable_url = f"{url}{separator}lock={lock}"
+            return match.group(0).replace(url, stable_url)
+
+        return re.sub(r"!\[[^\]]*\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)", replace_url, content)
 
     async def generate(
         self,
@@ -126,7 +153,7 @@ class GeoArticleService:
                     # 同步模式：n8n 直接返回了文章内容
                     gen_log.info(f"✅ n8n 同步返回文章 (article_id: {article.id})")
                     article.title = n8n_data["title"]
-                    article.content = n8n_data["content"]
+                    article.content = self._stabilize_image_urls(n8n_data["content"], article.id)
 
                     # 提取 SEO 评分
                     seo_score = n8n_data.get("seo_score")
@@ -195,7 +222,7 @@ class GeoArticleService:
             self.db.commit()
             pub_log.info(f"🔄 重置文章 {article_id} 状态为 publishing（原状态: {db_article.publish_status}）")
 
-        if "创作中" in db_article.title:
+        if "创作中" in (db_article.title or ""):
             pub_log.warning(f"⚠️ 文章 {article_id} 内容仍为占位符")
             return False
 
@@ -221,8 +248,30 @@ class GeoArticleService:
             self.db.commit()
             return False
 
-        # 查找账号
-        account = self.db.query(Account).filter(Account.platform == db_article.platform, Account.status == 1).first()
+        # 查找账号：优先使用前端/任务已绑定的 account_id，避免发布到同平台的错误账号
+        account = None
+        if db_article.account_id:
+            account = (
+                self.db.query(Account)
+                .filter(Account.id == db_article.account_id, Account.status == 1)
+                .first()
+            )
+            if not account:
+                db_article.publish_status = "failed"
+                db_article.error_msg = "指定发布账号不可用或未授权"
+                self.db.commit()
+                return False
+
+            if account.platform != db_article.platform:
+                pub_log.warning(
+                    f"⚠️ 文章 {article_id} 平台与账号平台不一致，已使用账号平台: "
+                    f"{db_article.platform} -> {account.platform}"
+                )
+                db_article.platform = account.platform
+                self.db.commit()
+                self.db.refresh(db_article)
+        else:
+            account = self.db.query(Account).filter(Account.platform == db_article.platform, Account.status == 1).first()
 
         if not account or not account.storage_state:
             db_article.publish_status = "failed"
@@ -236,6 +285,9 @@ class GeoArticleService:
 
         publisher = get_publisher(db_article.platform)
         if not publisher:
+            db_article.publish_status = "failed"
+            db_article.error_msg = f"暂不支持发布平台: {db_article.platform}"
+            self.db.commit()
             return False
 
         # 解析 Session
@@ -323,15 +375,26 @@ class GeoArticleService:
                 # 完全解耦，不再依赖之前的 Session
                 # 注意：PublishRecord 通过 account_id 关联 Account，平台信息可从 Account 获取，不需要直接存储 platform 字段
                 try:
-                    record = PublishRecord(
-                        article_id=target_article_id,
-                        account_id=target_account_id,
-                        publish_status=2 if is_success else 3,
-                        platform_url=final_url,
-                        error_msg=error_msg,
-                        published_at=now_time if is_success else None,
+                    record = (
+                        self.db.query(PublishRecord)
+                        .filter(
+                            PublishRecord.article_id == target_article_id,
+                            PublishRecord.account_id == target_account_id,
+                        )
+                        .order_by(PublishRecord.created_at.desc())
+                        .first()
                     )
-                    self.db.add(record)
+                    if not record:
+                        record = PublishRecord(
+                            article_id=target_article_id,
+                            account_id=target_account_id,
+                        )
+                        self.db.add(record)
+
+                    record.publish_status = 2 if is_success else 3
+                    record.platform_url = final_url
+                    record.error_msg = error_msg
+                    record.published_at = now_time if is_success else None
                     self.db.commit()
                     pub_log.info("📝 发布记录已保存")
                 except Exception as rec_e:

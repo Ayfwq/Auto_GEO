@@ -14,7 +14,7 @@ TABLE_ARGS = {"extend_existing": True}
 
 
 class Account(Base):
-    """账号表"""
+    """账号表 — 第三方平台账号（知乎/百家号/头条等）"""
 
     __tablename__ = "accounts"
     __table_args__ = TABLE_ARGS
@@ -26,14 +26,36 @@ class Account(Base):
     cookies = Column(Text, nullable=True)
     storage_state = Column(Text, nullable=True)
     user_agent = Column(String(500), nullable=True)
-    status = Column(Integer, default=1)
+    status = Column(Integer, default=1, comment="状态：1=正常 0=禁用 -1=授权过期")
     last_auth_time = Column(DateTime, nullable=True)
     remark = Column(Text, nullable=True)
+
+    # 用户隔离（迁移 0002 添加，此处补齐 ORM 声明）
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True, comment="所属系统用户ID")
+
+    # 软删除
+    deleted_at = Column(DateTime, nullable=True, comment="软删除时间")
+
+    # 分组与标签（Phase 2）
+    group_id = Column(Integer, ForeignKey("account_groups.id", ondelete="SET NULL"), nullable=True, index=True, comment="账号分组ID")
+    tags = Column(JSON, nullable=True, comment="标签列表，如 ['主账号', '高权重']")
+
+    # 健康度（Phase 3）
+    health_score = Column(Integer, default=100, comment="健康度评分 0-100，100=最佳")
+    last_check_time = Column(DateTime, nullable=True, comment="最后健康检测时间")
+    auth_expires_at = Column(DateTime, nullable=True, comment="预估授权过期时间")
+
+    # 浏览器类型（Phase 6）
+    browser_type = Column(String(20), default="playwright", comment="浏览器类型：playwright/adspower")
+    adspower_profile_id = Column(String(100), nullable=True, comment="AdsPower 配置文件ID")
+
     created_at = Column(DateTime, default=func.now())
     updated_at = Column(DateTime, default=func.now(), onupdate=func.now())
 
     # 关联关系
     publish_records = relationship("PublishRecord", back_populates="account", cascade="all, delete-orphan")
+    owner = relationship("User", backref="accounts", foreign_keys=[user_id])
+    group = relationship("AccountGroup", back_populates="accounts", foreign_keys=[group_id])
 
 
 class ScheduledTask(Base):
@@ -853,3 +875,85 @@ class AutoPublishRecord(Base):
 
     def __repr__(self):
         return f"<AutoPublishRecord task_id={self.task_id} article_id={self.article_id} status={self.status}>"
+
+
+# ==================== 账号分组表 ====================
+
+
+class AccountGroup(Base):
+    """
+    账号分组表
+    用于对平台账号进行分组管理
+    """
+
+    __tablename__ = "account_groups"
+    __table_args__ = TABLE_ARGS
+
+    id = Column(Integer, primary_key=True, autoincrement=True, comment="主键ID")
+    name = Column(String(100), nullable=False, comment="分组名称")
+    icon = Column(String(50), nullable=True, comment="分组图标")
+    color = Column(String(20), default="#409EFF", comment="分组颜色")
+
+    # 归属用户
+    user_id = Column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True, comment="所属用户ID"
+    )
+
+    # 排序与状态
+    sort_order = Column(Integer, default=0, comment="排序权重（越小越靠前）")
+
+    # 时间戳
+    created_at = Column(DateTime, default=func.now(), comment="创建时间")
+    updated_at = Column(DateTime, default=func.now(), onupdate=func.now(), comment="更新时间")
+
+    # 关联关系
+    accounts = relationship("Account", back_populates="group", foreign_keys="Account.group_id")
+    owner = relationship("User", backref="account_groups", foreign_keys=[user_id])
+
+    def __repr__(self):
+        return f"<AccountGroup {self.name} (user_id={self.user_id})>"
+
+
+# ==================== 账号操作日志表 ====================
+
+
+class AccountOperationLog(Base):
+    """
+    账号操作日志表
+    记录对平台账号的所有关键操作
+    """
+
+    __tablename__ = "account_operation_logs"
+    __table_args__ = TABLE_ARGS
+
+    id = Column(Integer, primary_key=True, autoincrement=True, comment="主键ID")
+
+    # 关联账号和用户
+    account_id = Column(
+        Integer, ForeignKey("accounts.id", ondelete="CASCADE"), nullable=True, index=True, comment="账号ID"
+    )
+    user_id = Column(
+        Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True, comment="操作用户ID"
+    )
+
+    # 操作类型
+    operation = Column(
+        String(50),
+        nullable=False,
+        index=True,
+        comment="操作类型：create/update/delete/auth_start/auth_success/auth_fail/check_pass/check_fail",
+    )
+
+    # 操作详情
+    detail = Column(JSON, nullable=True, comment="操作详情（JSON）")
+    ip_address = Column(String(50), nullable=True, comment="操作IP地址")
+
+    # 时间戳
+    created_at = Column(DateTime, default=func.now(), comment="操作时间")
+
+    # 关联关系
+    account = relationship("Account", backref="operation_logs")
+    user = relationship("User", backref="account_operation_logs")
+
+    def __repr__(self):
+        return f"<AccountOperationLog {self.operation} account_id={self.account_id}>"

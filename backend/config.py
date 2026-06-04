@@ -591,6 +591,10 @@ AI_PLATFORMS = {
 INDEX_CHECK_HOUR = 2  # 每天凌晨2点执行
 INDEX_CHECK_MINUTE = 0
 
+# ==================== AdsPower 指纹浏览器 ====================
+ADSPOWER_API_URL = os.getenv("ADSPOWER_API_URL", "http://local.adspower.net:50325")
+ADSPOWER_ENABLED = os.getenv("ADSPOWER_ENABLED", "false").lower() == "true"
+
 # ==================== 飞书配置 ====================
 FEISHU_APP_ID = os.getenv("FEISHU_APP_ID", "")
 FEISHU_APP_SECRET = os.getenv("FEISHU_APP_SECRET", "")

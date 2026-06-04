@@ -183,21 +183,24 @@
       title="上传文档"
       width="520px"
       :close-on-click-modal="false"
+      @close="cancelUpload"
     >
       <el-upload
         class="upload-area"
         drag
         action="#"
         :auto-upload="false"
-        :on-change="handleUploadChange"
+        :on-change="handleFileSelected"
         :file-list="uploadFiles"
+        :limit="1"
+        :on-exceed="() => ElMessage.warning('一次只能上传一个文件')"
         accept=".pdf,.doc,.docx,.txt,.md,.ppt,.pptx,.xls,.xlsx"
       >
         <div class="upload-content">
           <el-icon class="upload-icon"><Upload /></el-icon>
           <div class="upload-text">
             <span>将文件拖到此处，或</span>
-            <em>点击上传</em>
+            <em>点击选择</em>
           </div>
           <div class="upload-tip">支持 PDF、Word、Excel、PPT、TXT 等格式</div>
         </div>
@@ -208,7 +211,10 @@
       </el-checkbox>
 
       <template #footer>
-        <el-button @click="showUploadDialog = false">取消</el-button>
+        <el-button @click="cancelUpload" :disabled="uploadLoading">取消</el-button>
+        <el-button type="primary" :loading="uploadLoading" :disabled="pendingFile === null" @click="confirmUpload">
+          {{ uploadLoading ? '上传中...' : '上传' }}
+        </el-button>
       </template>
     </el-dialog>
 
@@ -306,6 +312,7 @@ const showPreview = ref(false)
 
 const uploadFiles = ref<any[]>([])
 const uploadDatasetId = ref('')
+const pendingFile = ref<any>(null) // 用户选中的文件，待确认上传
 const autoParse = ref(true)
 
 // ==================== 计算属性 ====================
@@ -460,33 +467,56 @@ const previewDocument = (doc: RAGFlowDocument) => {
 const openUploadDialog = (dataset: RAGFlowDataset) => {
   uploadDatasetId.value = dataset.id
   uploadFiles.value = []
+  pendingFile.value = null
+  uploadLoading.value = false
   showUploadDialog.value = true
 }
 
-const handleUploadChange = async (uploadOptions: any) => {
-  const { file } = uploadOptions
+const handleFileSelected = (uploadFile: any) => {
+  // 只记录用户选择的文件, 不立即上传
+  pendingFile.value = uploadFile
+  uploadFiles.value = [uploadFile]
+}
+
+const cancelUpload = () => {
+  uploadLoading.value = false
+  uploadFiles.value = []
+  pendingFile.value = null
+  showUploadDialog.value = false
+}
+
+const confirmUpload = async () => {
+  if (!pendingFile.value) {
+    ElMessage.warning('请先选择文件')
+    return
+  }
+
   uploadLoading.value = true
 
   try {
+    const uploadFile = pendingFile.value
     const formData = new FormData()
-    formData.append('file', file.raw)
-    formData.append('title', file.name)
+    formData.append('file', uploadFile.raw)
+    formData.append('title', uploadFile.name)
+    formData.append('auto_parse', autoParse.value ? 'true' : 'false')
 
     await api.knowledge.uploadRAGFlowDocument(uploadDatasetId.value, formData)
-    ElMessage.success(`文件 "${file.name}" 上传成功`)
+    ElMessage.success('文件 "{name}" 上传成功'.replace('{name}', uploadFile.name))
     showUploadDialog.value = false
+    uploadFiles.value = []
+    pendingFile.value = null
 
     // 刷新文档列表
     if (activeDataset.value && activeDataset.value.id === uploadDatasetId.value) {
       await loadDocuments(uploadDatasetId.value)
     }
-    // 刷新数据集列表（更新文档计数）
+    // 刷新数据集列表
     await loadDatasets()
-  } catch {
-    ElMessage.error('上传失败')
+  } catch (e: any) {
+    const detail = e?.response?.data?.detail || e?.message || '网络错误'
+    ElMessage.error('上传失败: {detail} (status={code})'.replace('{detail}', detail).replace('{code}', String(e?.response?.status || '')))
   } finally {
     uploadLoading.value = false
-    uploadFiles.value = []
   }
 }
 

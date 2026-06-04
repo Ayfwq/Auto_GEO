@@ -121,7 +121,7 @@
             <el-option label="已生成/待分发" value="completed" />
             <el-option label="已配置定时" value="scheduled" />
             <el-option label="生成中" value="generating" />
-            <el-option label="生成失败" value="failed" />
+            <el-option label="失败" value="failed" />
             <el-option label="发布中" value="publishing" />
             <el-option label="已发布" value="published" />
           </el-select>
@@ -153,7 +153,7 @@
         <el-table-column label="生成状态" width="110">
           <template #default="{ row }">
             <el-tag :type="getGenerateStatusType(row.publish_status)" size="small">
-              {{ getGenerateStatusText(row.publish_status) }}
+              {{ getArticleStatusText(row) }}
             </el-tag>
           </template>
         </el-table-column>
@@ -196,7 +196,8 @@
               type="info"
               size="small"
               link
-              @click="goToBulkPublish"
+              :disabled="row.publish_status === 'publishing'"
+              @click="openPublishDialog(row)"
             >去发布</el-button>
             <el-button type="danger" size="small" link @click="deleteArticle(row)">删除</el-button>
           </template>
@@ -215,6 +216,88 @@
         <div class="markdown-body" v-html="renderMarkdown(currentArticle.content)"></div>
       </div>
     </el-dialog>
+
+    <!-- 发布配置对话框 -->
+    <el-dialog
+      v-model="showPublishDialog"
+      title="发布文章"
+      width="560px"
+      destroy-on-close
+    >
+      <div v-if="publishArticle" class="publish-summary">
+        <div class="publish-title">{{ publishArticle.title || '未命名文章' }}</div>
+        <div class="text-muted">选择发布账号后即可提交发布任务</div>
+      </div>
+
+      <el-form :model="publishForm" label-width="90px" class="publish-form">
+        <el-form-item label="发布方式">
+          <el-radio-group v-model="publishForm.mode">
+            <el-radio label="immediate">立即发布</el-radio>
+            <el-radio label="scheduled">定时发布</el-radio>
+          </el-radio-group>
+        </el-form-item>
+
+        <el-form-item label="发布平台">
+          <el-select
+            v-model="publishForm.platform"
+            placeholder="请选择平台"
+            style="width: 100%"
+            @change="onPublishPlatformChange"
+          >
+            <el-option
+              v-for="platform in PLATFORM_OPTIONS"
+              :key="platform.value"
+              :label="platform.label"
+              :value="platform.value"
+            />
+          </el-select>
+        </el-form-item>
+
+        <el-form-item label="发布账号">
+          <el-select
+            v-model="publishForm.accountId"
+            placeholder="请选择已授权账号"
+            style="width: 100%"
+            :loading="accountsLoading"
+            :disabled="!publishForm.platform"
+          >
+            <el-option
+              v-for="account in availablePublishAccounts"
+              :key="account.id"
+              :label="account.account_name || account.username || `账号 ${account.id}`"
+              :value="account.id"
+            >
+              <div class="account-option">
+                <span>{{ account.account_name || account.username || `账号 ${account.id}` }}</span>
+                <el-tag size="small" type="success">可用</el-tag>
+              </div>
+            </el-option>
+          </el-select>
+          <div v-if="publishForm.platform && availablePublishAccounts.length === 0" class="form-tip">
+            当前平台暂无可用账号，请先在账号管理中完成授权。
+          </div>
+        </el-form-item>
+
+        <el-form-item v-if="publishForm.mode === 'scheduled'" label="发布时间">
+          <el-date-picker
+            v-model="publishForm.scheduledTime"
+            type="datetime"
+            placeholder="选择发布时间"
+            format="YYYY-MM-DD HH:mm:ss"
+            value-format="YYYY-MM-DDTHH:mm:ss"
+            :disabled-date="disabledDate"
+            style="width: 100%"
+          />
+        </el-form-item>
+      </el-form>
+
+      <template #footer>
+        <el-button @click="showPublishDialog = false">取消</el-button>
+        <el-button type="primary" :loading="submittingPublish" @click="submitPublish">
+          {{ publishForm.mode === 'scheduled' ? '配置定时发布' : '立即发布' }}
+        </el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -222,12 +305,10 @@
 import { ref, onMounted, computed, onUnmounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { MagicStick, Refresh } from '@element-plus/icons-vue'
-import { useRouter } from 'vue-router'
 import { useWebSocket } from '@/composables/useWebSocket'
-import { geoKeywordApi, geoArticleApi } from '@/services/api'
+import { accountApi, geoKeywordApi, geoArticleApi, publishApi } from '@/services/api'
 import MarkdownIt from 'markdown-it'
 
-const router = useRouter()
 const md = new MarkdownIt({ html: true, linkify: true })
 const renderMarkdown = (content: string) => content ? md.render(content) : '暂无内容'
 
@@ -238,9 +319,14 @@ const articles = ref<any[]>([])
 const articlesLoading = ref(false)
 const generating = ref(false)
 const showPreviewDialog = ref(false)
+const showPublishDialog = ref(false)
 const currentArticle = ref<any>(null)
+const publishArticle = ref<any>(null)
 const filterProjectId = ref<number | null>(null)
 const filterPublishStatus = ref<string | null>(null)
+const accounts = ref<any[]>([])
+const accountsLoading = ref(false)
+const submittingPublish = ref(false)
 
 // 发布平台选项
 const PLATFORM_OPTIONS = [
@@ -256,6 +342,13 @@ const generateForm = ref({
   targetPlatforms: [] as string[],
   publishStrategy: 'draft' as 'draft' | 'immediate' | 'scheduled',
   scheduledAt: '' as string
+})
+
+const publishForm = ref({
+  mode: 'immediate' as 'immediate' | 'scheduled',
+  platform: '',
+  accountId: null as number | null,
+  scheduledTime: ''
 })
 
 // 🌟 有效项目列表（过滤掉没有 id 的项目，防止 el-option 报错）
@@ -283,9 +376,20 @@ const filteredArticles = computed(() => {
   return result
 })
 
+const availablePublishAccounts = computed(() => {
+  if (!publishForm.value.platform) return []
+  return accounts.value.filter(account => account.platform === publishForm.value.platform && account.status === 1)
+})
+
 // 状态判断辅助函数
 const isGenerating = (row: any) => row.publish_status === 'generating'
-const isGenerated = (row: any) => ['completed', 'scheduled', 'published', 'publishing'].includes(row.publish_status)
+const hasGeneratedContent = (row: any) => {
+  return !!row?.title && !!row?.content && !String(row.title).includes('创作中') && !String(row.content).includes('正在努力写作')
+}
+const isGenerated = (row: any) => {
+  return ['completed', 'scheduled', 'published', 'publishing'].includes(row.publish_status) ||
+    (row.publish_status === 'failed' && hasGeneratedContent(row))
+}
 
 // 数据加载
 const loadProjects = async () => {
@@ -328,6 +432,26 @@ const loadArticles = async () => {
     console.error('加载文章失败:', error)
   } finally {
     articlesLoading.value = false
+  }
+}
+
+const normalizeListResponse = (res: any) => {
+  if (Array.isArray(res)) return res
+  if (Array.isArray(res?.data)) return res.data
+  if (Array.isArray(res?.data?.items)) return res.data.items
+  if (Array.isArray(res?.items)) return res.items
+  return []
+}
+
+const loadAccounts = async () => {
+  accountsLoading.value = true
+  try {
+    const res: any = await accountApi.getList({ status: 1 })
+    accounts.value = normalizeListResponse(res)
+  } catch (error) {
+    console.error('加载账号失败:', error)
+  } finally {
+    accountsLoading.value = false
   }
 }
 
@@ -386,8 +510,9 @@ const pollArticleGeneration = async () => {
 
     // 如果文章状态为 failed，也停止
     if (updatedArticle && updatedArticle.publish_status === 'failed') {
-      console.log('文章生成失败')
-      ElMessage.error(updatedArticle.error_msg || '文章生成失败')
+      const failedText = hasGeneratedContent(updatedArticle) ? '发布失败' : '文章生成失败'
+      console.log(failedText)
+      ElMessage.error(updatedArticle.error_msg || failedText)
       return
     }
 
@@ -422,16 +547,77 @@ const previewArticle = (article: any) => {
   showPreviewDialog.value = true
 }
 
-// 前往批量发布页面
-const goToBulkPublish = () => {
-  // 将当前选择的关键词信息传递给发布页面
-  router.push({
-    path: '/publish/bulk',
-    query: {
-      projectId: filterProjectId.value,
-      publishStatus: 'completed'
+const getDefaultPlatform = (article: any) => {
+  if (article.platform) return article.platform
+  if (Array.isArray(article.target_platforms) && article.target_platforms.length > 0) {
+    return article.target_platforms[0]
+  }
+  return generateForm.value.targetPlatforms[0] || PLATFORM_OPTIONS[0].value
+}
+
+const openPublishDialog = async (article: any) => {
+  publishArticle.value = article
+  publishForm.value = {
+    mode: article.publish_status === 'scheduled' ? 'scheduled' : 'immediate',
+    platform: getDefaultPlatform(article),
+    accountId: article.account_id || null,
+    scheduledTime: article.scheduled_at || ''
+  }
+  showPublishDialog.value = true
+  if (accounts.value.length === 0) {
+    await loadAccounts()
+  }
+  onPublishPlatformChange()
+}
+
+const onPublishPlatformChange = () => {
+  const hasSelectedAccount = availablePublishAccounts.value.some(account => account.id === publishForm.value.accountId)
+  if (!hasSelectedAccount) {
+    publishForm.value.accountId = availablePublishAccounts.value[0]?.id || null
+  }
+}
+
+const submitPublish = async () => {
+  if (!publishArticle.value) return
+  if (!publishForm.value.platform) {
+    ElMessage.warning('请选择发布平台')
+    return
+  }
+  if (!publishForm.value.accountId) {
+    ElMessage.warning('请选择发布账号')
+    return
+  }
+  if (publishForm.value.mode === 'scheduled' && !publishForm.value.scheduledTime) {
+    ElMessage.warning('请选择发布时间')
+    return
+  }
+
+  const accountId = publishForm.value.accountId
+  if (!accountId) return
+
+  submittingPublish.value = true
+  try {
+    const payload = {
+      article_ids: [publishArticle.value.id],
+      account_ids: [accountId]
     }
-  })
+    if (publishForm.value.mode === 'scheduled') {
+      await publishApi.schedule({
+        ...payload,
+        scheduled_time: publishForm.value.scheduledTime
+      })
+      ElMessage.success('定时发布已配置')
+    } else {
+      await publishApi.start(payload)
+      ElMessage.success('发布任务已启动')
+    }
+    showPublishDialog.value = false
+    await loadArticles()
+  } catch (error) {
+    console.error('提交发布失败:', error)
+  } finally {
+    submittingPublish.value = false
+  }
 }
 
 // 渲染工具
@@ -448,12 +634,26 @@ const getGenerateStatusType = (s: string) => {
   return statusMap[s] || 'info'
 }
 
+const isPublishFailure = (article: any) => {
+  if (!article || article.publish_status !== 'failed') return false
+  if (article.platform || article.account_id) return true
+  const message = article.error_msg || ''
+  return /发布|授权|Session|账号|频率|平台/.test(message)
+}
+
+const getArticleStatusText = (article: any) => {
+  if (article?.publish_status === 'failed') {
+    return isPublishFailure(article) ? '发布失败' : '生成失败'
+  }
+  return getGenerateStatusText(article?.publish_status)
+}
+
 const getGenerateStatusText = (s: string) => {
   const textMap = {
     generating: '生成中',
     completed: '已生成/待分发',
     scheduled: '已配置定时发布',
-    failed: '生成失败',
+    failed: '失败',
     publishing: '发布中',
     published: '已发布',
     draft: '草稿'
@@ -515,7 +715,8 @@ onMounted(() => {
   connect()
 
   // 监听发布进度事件，实时更新文章状态
-  onPublishProgress((progressData: any) => {
+  onPublishProgress((message: any) => {
+    const progressData = message?.data || message
     if (progressData.article_id && progressData.publish_status) {
       const articleIndex = articles.value.findIndex(a => a.id === progressData.article_id)
       if (articleIndex !== -1) {
@@ -635,5 +836,40 @@ onUnmounted(() => {
   el-tag {
     flex-shrink: 0;
   }
+}
+
+.publish-summary {
+  padding: 12px 14px;
+  margin-bottom: 18px;
+  background: #252525;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 8px;
+}
+
+.publish-title {
+  color: #fff;
+  font-weight: 600;
+  line-height: 1.5;
+  margin-bottom: 6px;
+}
+
+.publish-form {
+  :deep(.el-form-item__label) {
+    color: #ddd;
+  }
+}
+
+.account-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+}
+
+.form-tip {
+  color: #e6a23c;
+  font-size: 12px;
+  line-height: 1.5;
+  margin-top: 6px;
 }
 </style>

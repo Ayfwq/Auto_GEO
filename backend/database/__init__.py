@@ -151,6 +151,8 @@ def init_db():
         AutoPublishRecord,
         SiteProject,
         SystemConfig,
+        AccountGroup,
+        AccountOperationLog,
     )
 
     # 获取已存在的表名用于对比

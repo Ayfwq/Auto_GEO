@@ -13,6 +13,7 @@ from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from loguru import logger
+from sqlalchemy import text
 
 # 导入配置和数据库
 from backend.config import APP_NAME, APP_VERSION, DEBUG, HOST, PORT, RELOAD, CORS_ORIGINS, PLATFORMS
@@ -79,8 +80,10 @@ def socket_log_sink(message):
 # 强制重新配置 stdout 使用 UTF-8 编码
 import io
 
-sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="replace")
-sys.stderr = io.TextIOWrapper(sys.stderr.buffer, encoding="utf-8", errors="replace")
+if getattr(sys.stdout, "buffer", None):
+    sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="replace")
+if getattr(sys.stderr, "buffer", None):
+    sys.stderr = io.TextIOWrapper(sys.stderr.buffer, encoding="utf-8", errors="replace")
 
 # 配置 Loguru（stdout 已经是 UTF-8 了，不需要额外指定 encoding）
 logger.remove()
@@ -254,7 +257,7 @@ async def health():
     try:
         from backend.database import SessionLocal
         db = SessionLocal()
-        db.execute("SELECT 1")
+        db.execute(text("SELECT 1"))
         db.close()
         health_status["services"]["database"] = {"status": "connected"}
     except Exception as e:
