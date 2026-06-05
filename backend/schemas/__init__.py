@@ -373,8 +373,8 @@ class AutoPublishTaskCreate(BaseModel):
 
     name: str = Field(..., min_length=1, max_length=200, description="任务名称")
     description: Optional[str] = Field(None, description="任务描述")
-    article_ids: List[int] = Field(..., description="文章ID列表")
-    account_ids: List[int] = Field(..., description="账号ID列表")
+    article_ids: List[int] = Field(..., min_length=1, description="文章ID列表")
+    account_ids: List[int] = Field(..., min_length=1, description="账号ID列表")
     exec_type: str = Field(
         default="immediate", description="执行类型：immediate=立即执行 scheduled=定时执行 interval=间隔执行"
     )
@@ -448,3 +448,49 @@ class AutoPublishTaskDetailResponse(AutoPublishTaskResponse):
     """自动发布任务详情响应（含子任务记录）"""
 
     records: List[AutoPublishRecordResponse] = []
+
+
+# ==================== 飞书用户绑定相关 ====================
+
+
+class FeishuBindingCreate(BaseModel):
+    """创建飞书用户绑定请求"""
+
+    open_id: str = Field(..., min_length=1, max_length=200, description="飞书用户 open_id")
+    system_user_id: int = Field(..., description="绑定的系统用户ID")
+    default_project_id: Optional[int] = Field(None, description="默认项目ID")
+    default_client_id: Optional[int] = Field(None, description="默认客户ID")
+
+
+class FeishuBindingUpdate(BaseModel):
+    """更新飞书用户绑定请求"""
+
+    default_project_id: Optional[int] = Field(None, description="默认项目ID")
+    default_client_id: Optional[int] = Field(None, description="默认客户ID")
+    status: Optional[int] = Field(None, description="绑定状态：1=已绑定 0=已解绑")
+
+
+class FeishuBindingResponse(BaseModel):
+    """飞书用户绑定响应"""
+
+    id: int
+    open_id: str
+    union_id: Optional[str] = None
+    system_user_id: int
+    username: Optional[str] = None
+    default_project_id: Optional[int] = None
+    default_project_name: Optional[str] = None
+    default_client_id: Optional[int] = None
+    status: int
+    created_at: Optional[datetime] = None
+    updated_at: Optional[datetime] = None
+
+    class Config:
+        from_attributes = True
+
+
+class FeishuBindingCheckResponse(BaseModel):
+    """绑定检查响应"""
+
+    bound: bool
+    binding: Optional[FeishuBindingResponse] = None

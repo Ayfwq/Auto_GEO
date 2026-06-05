@@ -539,6 +539,25 @@ GLM_API_KEY = os.getenv("GLM_API_KEY", "")
 GLM_API_URL = os.getenv("GLM_API_URL", "https://open.bigmodel.cn/api/paas/v4")
 GLM_MODEL = os.getenv("GLM_MODEL", "glm-4-flash-250414")
 
+# 后台智能体大模型解析开关
+# 默认关闭，避免在没有用户明确授权时调用外部模型 API。
+AUTOGEO_CONVERSATION_USE_LLM = os.getenv("AUTOGEO_CONVERSATION_USE_LLM", "false").lower() in (
+    "1",
+    "true",
+    "yes",
+    "on",
+)
+AUTOGEO_CONVERSATION_LLM_PROVIDER = os.getenv("AUTOGEO_CONVERSATION_LLM_PROVIDER", "deepseek")
+AUTOGEO_CONVERSATION_LLM_API_KEY = os.getenv("AUTOGEO_CONVERSATION_LLM_API_KEY", "")
+AUTOGEO_CONVERSATION_LLM_BASE_URL = os.getenv(
+    "AUTOGEO_CONVERSATION_LLM_BASE_URL",
+    os.getenv("DEEPSEEK_API_URL", "https://api.deepseek.com/v1"),
+)
+AUTOGEO_CONVERSATION_LLM_MODEL = os.getenv(
+    "AUTOGEO_CONVERSATION_LLM_MODEL",
+    os.getenv("DEEPSEEK_MODEL", "deepseek-chat"),
+)
+
 # ==================== RAGFlow 配置 ====================
 # RAGFlow 服务地址
 RAGFLOW_BASE_URL = os.getenv("RAGFLOW_BASE_URL", "https://ragflow.xinzhixietong.com")
@@ -600,4 +619,5 @@ FEISHU_APP_ID = os.getenv("FEISHU_APP_ID", "")
 FEISHU_APP_SECRET = os.getenv("FEISHU_APP_SECRET", "")
 FEISHU_VERIFICATION_TOKEN = os.getenv("FEISHU_VERIFICATION_TOKEN", "")
 FEISHU_ENCRYPT_KEY = os.getenv("FEISHU_ENCRYPT_KEY", "")
+AUTOGEO_AGENT_TOKEN = os.getenv("AUTOGEO_AGENT_TOKEN", "")
 FEISHU_BOT_NAME = os.getenv("FEISHU_BOT_NAME", "AutoGeo助手")

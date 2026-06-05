@@ -322,101 +322,105 @@ onMounted(() => { loadPlatformStatuses() })
 </script>
 
 <style scoped>
+/* ================================================================
+   AuthFlow — Unified Dark Theme
+   ================================================================ */
+
 .auth-flow-container {
   max-width: 800px;
   margin: 0 auto;
   padding: 24px;
-  background: #fff;
-  border-radius: 8px;
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.1);
+  background: var(--surface-raised);
+  border: 1px solid var(--border-thin);
+  border-radius: var(--radius-lg);
 }
 
 .auth-flow-header { text-align: center; margin-bottom: 32px; }
-.auth-flow-header h2 { font-size: 24px; font-weight: 600; color: #333; margin-bottom: 8px; }
-.auth-flow-header p { font-size: 14px; color: #666; }
+.auth-flow-header h2 { font-family: var(--font-display); font-size: 24px; font-weight: 600; color: var(--text-head); margin-bottom: 8px; }
+.auth-flow-header p { font-size: 14px; color: var(--text-muted); }
 
 .auth-step { margin-bottom: 32px; }
-.auth-step h3 { font-size: 18px; font-weight: 600; color: #333; margin-bottom: 20px; }
+.auth-step h3 { font-size: 18px; font-weight: 600; color: var(--text-head); margin-bottom: 20px; }
 
-/* 扩展引导 */
+/* Extension sync banner */
 .extension-sync-banner {
-  background: linear-gradient(135deg, #f0f7ff, #f8f9ff);
-  border: 2px solid #0066FF;
-  border-radius: 12px;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-md);
   padding: 20px;
   margin-bottom: 28px;
 }
 .extension-sync-banner .banner-header { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 12px; }
 .extension-sync-banner .banner-icon { font-size: 28px; flex-shrink: 0; }
-.extension-sync-banner h4 { font-size: 15px; font-weight: 600; color: #333; margin-bottom: 4px; }
-.extension-sync-banner p { font-size: 13px; color: #666; margin: 0; }
+.extension-sync-banner h4 { font-size: 15px; font-weight: 600; color: var(--text-head); margin-bottom: 4px; }
+.extension-sync-banner p { font-size: 13px; color: var(--text-muted); margin: 0; }
 .banner-actions { display: flex; gap: 10px; justify-content: flex-end; }
-.extension-guide { margin-top: 16px; padding-top: 16px; border-top: 1px solid #e0e0e0; }
+.extension-guide { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--border-soft); }
 .guide-step { display: flex; gap: 12px; margin-bottom: 14px; align-items: flex-start; }
 .guide-step:last-child { margin-bottom: 0; }
 .step-number {
   width: 24px; height: 24px; border-radius: 50%;
-  background: #0066FF; color: #fff; font-size: 13px; font-weight: 600;
+  background: var(--accent); color: #fff; font-size: 13px; font-weight: 600;
   display: flex; align-items: center; justify-content: center; flex-shrink: 0; margin-top: 1px;
 }
-.guide-step strong { display: block; font-size: 13px; color: #333; margin-bottom: 2px; }
-.guide-step p { font-size: 12px; color: #888; margin: 0; }
-.guide-step code { background: #f0f0f0; padding: 1px 6px; border-radius: 3px; font-size: 11px; }
-.guide-step a { color: #0066FF; text-decoration: underline; font-weight: 500; }
+.guide-step strong { display: block; font-size: 13px; color: var(--text-head); margin-bottom: 2px; }
+.guide-step p { font-size: 12px; color: var(--text-muted); margin: 0; }
+.guide-step code { background: var(--surface-field); padding: 1px 6px; border-radius: 3px; font-size: 11px; color: var(--text-body); }
+.guide-step a { color: var(--accent); text-decoration: underline; font-weight: 500; }
 
-/* 平台状态卡片 */
+/* Platform status cards */
 .auth-status-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(400px, 1fr)); gap: 20px; margin-bottom: 32px; }
-.platform-status-card { display: flex; align-items: flex-start; padding: 20px; border: 2px solid #e0e0e0; border-radius: 8px; transition: all 0.3s ease; }
-.platform-status-card:hover { box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1); }
-.platform-status-card.valid { border-color: #28a745; background-color: #f8fff9; }
-.platform-status-card.expiring { border-color: #ffc107; background-color: #fffbf0; }
-.platform-status-card.invalid { border-color: #dc3545; background-color: #fff8f8; }
+.platform-status-card { display: flex; align-items: flex-start; padding: 20px; border: 1px solid var(--border-soft); border-radius: var(--radius-md); transition: all var(--duration-fast); background: var(--surface-field); }
+.platform-status-card:hover { border-color: var(--border-hover); }
+.platform-status-card.valid { border-color: var(--success); background: var(--success-soft); }
+.platform-status-card.expiring { border-color: var(--warning); background: var(--warning-soft); }
+.platform-status-card.invalid { border-color: var(--danger); background: var(--danger-soft); }
 
 .platform-icon { width: 48px; height: 48px; border-radius: 50%; display: flex; align-items: center; justify-content: center; margin-right: 16px; flex-shrink: 0; }
 .platform-icon span { font-size: 20px; font-weight: 600; }
 
 .platform-info { flex: 1; }
-.platform-info h4 { font-size: 16px; font-weight: 600; color: #333; margin-bottom: 4px; }
-.platform-info p { font-size: 12px; color: #666; margin: 0; }
+.platform-info h4 { font-size: 16px; font-weight: 600; color: var(--text-head); margin-bottom: 4px; }
+.platform-info p { font-size: 12px; color: var(--text-muted); margin: 0; }
 
 .status-info { display: flex; align-items: center; gap: 12px; }
-.age-info { font-size: 12px; color: #666; }
+.age-info { font-size: 12px; color: var(--text-muted); }
 .platform-actions { display: flex; flex-direction: column; gap: 8px; }
 
-/* 状态徽章 */
+/* Status badges */
 .status-badge { padding: 4px 12px; border-radius: 12px; font-size: 12px; font-weight: 500; }
-.status-badge.valid { background-color: #d4edda; color: #155724; }
-.status-badge.expiring { background-color: #fff3cd; color: #856404; }
-.status-badge.invalid { background-color: #f8d7da; color: #721c24; }
+.status-badge.valid { background: var(--success-soft); color: var(--success); }
+.status-badge.expiring { background: var(--warning-soft); color: var(--warning); }
+.status-badge.invalid { background: var(--danger-soft); color: var(--danger); }
 
-/* 按钮 */
+/* Buttons */
 .auth-actions { display: flex; justify-content: flex-end; gap: 12px; margin-top: 24px; }
-.btn { padding: 10px 20px; border: none; border-radius: 4px; font-size: 14px; font-weight: 500; cursor: pointer; transition: all 0.3s ease; }
-.btn-primary { background-color: #0066FF; color: #fff; }
-.btn-primary:hover { background-color: #0052cc; }
-.btn-primary:disabled { background-color: #ccc; cursor: not-allowed; }
-.btn-secondary { background-color: #f8f9fa; color: #333; border: 1px solid #e0e0e0; }
-.btn-secondary:hover { background-color: #e9ecef; }
-.btn-outline { background-color: transparent; color: #0066FF; border: 1px solid #0066FF; }
-.btn-outline:hover { background-color: #0066FF; color: #fff; }
-.btn-download { background-color: #28a745; color: #fff; text-decoration: none; display: inline-block; }
-.btn-download:hover { background-color: #218838; }
+.btn { padding: 10px 20px; border: none; border-radius: var(--radius-sm); font-size: 14px; font-weight: 500; cursor: pointer; transition: all var(--duration-fast); }
+.btn-primary { background: var(--accent); color: #fff; }
+.btn-primary:hover { background: var(--accent-hover); }
+.btn-primary:disabled { background: var(--surface-field); color: var(--text-disabled); cursor: not-allowed; }
+.btn-secondary { background: var(--surface-field); color: var(--text-body); border: 1px solid var(--border-soft); }
+.btn-secondary:hover { background: var(--surface-hover); }
+.btn-outline { background: transparent; color: var(--accent); border: 1px solid var(--accent); }
+.btn-outline:hover { background: var(--accent); color: #fff; }
+.btn-download { background: var(--success); color: #fff; text-decoration: none; display: inline-block; }
+.btn-download:hover { background: #3da870; }
 .btn-sm { padding: 6px 12px; font-size: 12px; }
 
-/* 错误提示 */
-.auth-error { display: flex; align-items: flex-start; padding: 16px; background-color: #fff8f8; border: 1px solid #dc3545; border-radius: 4px; margin-bottom: 20px; }
-.auth-error .error-icon { font-size: 18px; font-weight: 600; color: #dc3545; margin-right: 12px; flex-shrink: 0; }
+/* Error */
+.auth-error { display: flex; align-items: flex-start; padding: 16px; background: var(--danger-soft); border: 1px solid var(--danger); border-radius: var(--radius-sm); margin-bottom: 20px; }
+.auth-error .error-icon { font-size: 18px; font-weight: 600; color: var(--danger); margin-right: 12px; flex-shrink: 0; }
 .auth-error .error-content { flex: 1; }
-.auth-error h4 { font-size: 14px; font-weight: 600; color: #dc3545; margin-bottom: 4px; }
-.auth-error p { font-size: 14px; color: #666; margin-bottom: 12px; }
+.auth-error h4 { font-size: 14px; font-weight: 600; color: var(--danger); margin-bottom: 4px; }
+.auth-error p { font-size: 14px; color: var(--text-body); margin-bottom: 12px; }
 
-/* 加载 */
+/* Loading */
 .auth-loading {
   position: fixed; top: 0; left: 0; right: 0; bottom: 0;
-  background-color: rgba(255, 255, 255, 0.9);
+  background: rgba(8, 12, 20, 0.85);
   display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 1000;
 }
-.loading-spinner { width: 40px; height: 40px; border: 3px solid #f3f3f3; border-top: 3px solid #0066FF; border-radius: 50%; animation: spin 1s linear infinite; margin-bottom: 16px; }
+.loading-spinner { width: 40px; height: 40px; border: 3px solid var(--border-soft); border-top: 3px solid var(--accent); border-radius: 50%; animation: spin 1s linear infinite; margin-bottom: 16px; }
 @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
 .auth-loading p { font-size: 14px; color: #666; }
 

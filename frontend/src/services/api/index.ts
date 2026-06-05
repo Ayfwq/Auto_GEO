@@ -188,7 +188,11 @@ export const geoKeywordApi = {
   
   distill: (data: any) => post('/keywords/distill', data),
   generateQuestions: (data: any) => post('/keywords/generate-questions', data),
-  getKeywordQuestions: (keywordId: number) => get(`/keywords/${keywordId}/questions`)
+  getKeywordQuestions: (keywordId: number) => get(`/keywords/${keywordId}/questions`),
+
+  // 关键词删除
+  deleteKeyword: (keywordId: number) => del(`/keywords/${keywordId}`),
+  deleteAllKeywords: (projectId: number) => del(`/keywords/projects/${projectId}/keywords`),
 }
 
 // ==================== 3. GEO 文章 API ====================
@@ -431,7 +435,35 @@ export const autoPublishApi = {
   retry: (taskId: number) => post(`/auto-publish/tasks/${taskId}/retry`)
 }
 
-// ==================== 10. 健康检查 API ====================
+// ==================== 10. 后台智能体对话 API ====================
+export interface ConversationMessage {
+  message: string
+  session_id?: string
+}
+
+export interface ConversationResult {
+  success: boolean
+  status: string
+  reply: string
+  conversation_id: string
+  trace_id: string
+  intent: string
+  need_user_input: boolean
+  next_questions: string[]
+  task_id?: number | null
+  article_id?: number | null
+  params: Record<string, any>
+  context: Record<string, any>
+}
+
+export const conversationApi = {
+  sendMessage: (data: ConversationMessage) =>
+    post<ConversationResult>('/conversation/message', data),
+  getSession: (sessionId: string) =>
+    get<any>(`/conversation/sessions/${sessionId}`)
+}
+
+// ==================== 11. 健康检查 API ====================
 export interface HealthStatus {
   status: 'ok' | 'degraded' | 'error'
   timestamp: string
@@ -447,7 +479,7 @@ export const systemApi = {
   getHealth: () => get<HealthStatus>('/health')
 }
 
-// ==================== 11. 知识库 API ====================
+// ==================== 12. 知识库 API ====================
 export const knowledgeApi = {
   // 企业分类
   getCategories: (params?: { keyword?: string }) => get<any>('/knowledge/categories', params),
@@ -501,6 +533,7 @@ export const api = {
   scheduler: schedulerApi,
   publish: publishApi,
   autoPublish: autoPublishApi,
+  conversation: conversationApi,
   system: systemApi,
   knowledge: knowledgeApi
 }

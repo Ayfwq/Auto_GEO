@@ -121,7 +121,7 @@ class FeishuClient:
 
         content = f"{timestamp}{nonce}{self._encrypt_key}{body}"
         expected = hashlib.sha256(content.encode()).hexdigest()
-        return hmac.compareDigest(expected, signature)
+        return hmac.compare_digest(expected, signature or "")
 
     def verify_token(self, token: str) -> bool:
         """验证 Verification Token"""
@@ -309,6 +309,91 @@ class FeishuClient:
                 "title": {
                     "tag": "plain_text",
                     "content": title,
+                },
+                "template": template,
+            },
+            "elements": elements,
+        }
+
+        return await self.send_card_message(chat_id, card)
+
+    async def send_publish_result_card(
+        self,
+        chat_id: str,
+        success: bool,
+        article_title: str = "",
+        platform_name: str = "",
+        platform_url: str = "",
+        project_name: str = "",
+        company_name: str = "",
+        keyword: str = "",
+        account_name: str = "",
+        error_msg: str = "",
+    ) -> bool:
+        """
+        发送发布结果卡片（包含完整上下文信息）
+
+        Args:
+            chat_id: 群聊 ID
+            success: 是否成功
+            article_title: 文章标题
+            platform_name: 目标平台
+            platform_url: 平台链接
+            project_name: 项目名
+            company_name: 公司名
+            keyword: 关键词
+            account_name: 发布账号
+            error_msg: 错误信息
+        """
+        template = "green" if success else "red"
+        status_text = "✅ 发布成功" if success else "❌ 发布失败"
+        title_text = f"{status_text}: {article_title[:30]}{'...' if len(article_title) > 30 else ''}"
+
+        # 卡片元素
+        elements = []
+
+        # 基本信息区
+        info_lines = []
+        if company_name:
+            info_lines.append(f"**公司**: {company_name}")
+        if project_name:
+            info_lines.append(f"**项目**: {project_name}")
+        if keyword:
+            info_lines.append(f"**关键词**: {keyword}")
+        if platform_name:
+            info_lines.append(f"**平台**: {platform_name}")
+        if account_name:
+            info_lines.append(f"**账号**: {account_name}")
+        if platform_url:
+            info_lines.append(f"\n🔗 [查看文章]({platform_url})")
+
+        elements.append({
+            "tag": "markdown",
+            "content": "\n".join(info_lines),
+        })
+
+        if not success and error_msg:
+            elements.append({
+                "tag": "markdown",
+                "content": f"**错误原因**: {error_msg[:200]}",
+            })
+
+        if not success:
+            elements.append({
+                "tag": "note",
+                "elements": [
+                    {
+                        "tag": "plain_text",
+                        "content": "💡 提示：请检查账号授权状态，或在管理后台重新授权后再试。",
+                    }
+                ],
+            })
+
+        card = {
+            "header": {
+                "title": {
+                    "tag": "plain_text",
+                    "content": title_text,
                 },
                 "template": template,
             },

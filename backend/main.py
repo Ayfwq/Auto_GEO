@@ -42,6 +42,8 @@ import backend.api.deployment as deployment  # 部署配置
 import backend.api.user as user  # 用户管理
 import backend.api.admin as admin  # 管理员配置
 import backend.api.feishu as feishu  # 飞书机器人
+import backend.api.integrations as integrations  # 外部 Agent 集成入口
+import backend.api.conversation as conversation  # 后台智能对话
 
 # 导入服务组件
 from backend.services.websocket_manager import ws_manager
@@ -201,6 +203,8 @@ app.include_router(deployment.router)  # 部署配置
 app.include_router(user.router)  # 用户认证
 app.include_router(admin.router)  # 管理员配置
 app.include_router(feishu.router)  # 飞书机器人
+app.include_router(integrations.router)  # 外部 Agent 集成入口
+app.include_router(conversation.router)  # 后台智能对话
 
 
 # ==================== WebSocket 端点 ====================

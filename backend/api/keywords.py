@@ -336,12 +336,28 @@ async def create_keyword(project_id: int, keyword_data: KeywordCreate, db: Sessi
     return keyword
 
 
-@router.delete("/keywords/{keyword_id}", response_model=ApiResponse)
+@router.delete("/{keyword_id}", response_model=ApiResponse)
 async def delete_keyword(keyword_id: int, db: Session = Depends(get_db)):
-    """删除关键词"""
+    """删除单个关键词"""
+
+    # 🌟 路由说明: router prefix 已含 /api/keywords，此处仅需 /{keyword_id}
+    # 完整路径: DELETE /api/keywords/{keyword_id}
     keyword = db.query(Keyword).filter(Keyword.id == keyword_id).first()
     if not keyword:
         raise HTTPException(status_code=404, detail="关键词不存在")
     db.delete(keyword)
     db.commit()
     return ApiResponse(success=True, message="关键词已物理删除")
+
+
+@router.delete("/projects/{project_id}/keywords", response_model=ApiResponse)
+async def delete_all_keywords(project_id: int, db: Session = Depends(get_db)):
+    """一键删除项目下的所有关键词（物理删除）"""
+    project = db.query(Project).filter(Project.id == project_id).first()
+    if not project:
+        raise HTTPException(status_code=404, detail="项目不存在")
+
+    deleted_count = db.query(Keyword).filter(Keyword.project_id == project_id).delete()
+    db.commit()
+    logger.info(f"项目 {project_id} 下已删除 {deleted_count} 个关键词")
+    return ApiResponse(success=True, message=f"已删除 {deleted_count} 个关键词")

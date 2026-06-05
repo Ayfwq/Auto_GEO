@@ -567,13 +567,18 @@ onMounted(() => {
 </script>
 
 <style scoped lang="scss">
+/* ================================================================
+   Knowledge — Dark Theme (Precision Design System)
+   ================================================================ */
+$purple-accent: #8b5cf6;
+
 .knowledge-page {
   display: flex;
   flex-direction: column;
   gap: 24px;
   height: 100%;
   padding: 24px;
-  background: linear-gradient(135deg, #f8f9fc 0%, #f0f2f8 100%);
+  background: var(--surface-base);
 }
 
 .page-header {
@@ -581,9 +586,9 @@ onMounted(() => {
   align-items: center;
   justify-content: space-between;
   padding: 24px 28px;
-  background: white;
-  border-radius: 16px;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+  background: var(--surface-raised);
+  border: 1px solid var(--border-thin);
+  border-radius: var(--radius-lg);
 
   .header-left {
     display: flex;
@@ -594,7 +599,7 @@ onMounted(() => {
       width: 52px;
       height: 52px;
       border-radius: 14px;
-      background: linear-gradient(135deg, #8b5cf6 0%, #6366f1 100%);
+      background: linear-gradient(135deg, $purple-accent, #6366f1);
       display: flex;
       align-items: center;
       justify-content: center;
@@ -605,15 +610,16 @@ onMounted(() => {
 
     .page-title {
       margin: 0 0 4px 0;
+      font-family: var(--font-display);
       font-size: 22px;
       font-weight: 600;
-      color: #1a1f36;
+      color: var(--text-head);
     }
 
     .page-desc {
       margin: 0;
       font-size: 13px;
-      color: #9ca3af;
+      color: var(--text-muted);
     }
   }
 
@@ -629,23 +635,23 @@ onMounted(() => {
   align-items: center;
   gap: 8px;
   padding: 8px 16px;
-  background: #fef2f2;
-  border-radius: 8px;
+  background: var(--danger-soft);
+  border-radius: var(--radius-sm);
   font-size: 13px;
-  color: #dc2626;
+  color: var(--danger);
 
   &.connected {
-    background: #f0fdf4;
-    color: #16a34a;
+    background: var(--success-soft);
+    color: var(--success);
 
-    .status-dot { background: #16a34a; }
+    .status-dot { background: var(--success); }
   }
 
   .status-dot {
     width: 8px;
     height: 8px;
     border-radius: 50%;
-    background: #dc2626;
+    background: var(--danger);
   }
 }
 
@@ -654,10 +660,10 @@ onMounted(() => {
   min-height: 0;
   display: flex;
   flex-direction: column;
-  background: white;
-  border-radius: 16px;
+  background: var(--surface-raised);
+  border: 1px solid var(--border-thin);
+  border-radius: var(--radius-lg);
   padding: 24px 28px;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
 
   .section-header {
     display: flex;
@@ -669,7 +675,7 @@ onMounted(() => {
       margin: 0;
       font-size: 18px;
       font-weight: 600;
-      color: #1a1f36;
+      color: var(--text-head);
     }
 
     .section-actions {
@@ -694,15 +700,15 @@ onMounted(() => {
   align-items: flex-start;
   gap: 16px;
   padding: 20px;
-  background: #f9fafb;
-  border-radius: 14px;
-  border: 2px solid transparent;
+  background: var(--surface-field);
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border-thin);
   cursor: pointer;
-  transition: all 0.3s ease;
+  transition: all var(--duration-normal) var(--ease-out);
 
   &:hover {
-    border-color: #8b5cf6;
-    box-shadow: 0 6px 20px rgba(139, 92, 246, 0.12);
+    border-color: $purple-accent;
+    box-shadow: 0 6px 20px rgba(139, 92, 246, 0.08);
     transform: translateY(-2px);
   }
 
@@ -710,7 +716,7 @@ onMounted(() => {
     width: 48px;
     height: 48px;
     border-radius: 12px;
-    background: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%);
+    background: linear-gradient(135deg, #6366f1, $purple-accent);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -728,24 +734,23 @@ onMounted(() => {
       margin: 0 0 6px 0;
       font-size: 16px;
       font-weight: 600;
-      color: #1a1f36;
+      color: var(--text-head);
     }
 
     .dataset-desc {
       margin: 0 0 12px 0;
       font-size: 13px;
-      color: #9ca3af;
+      color: var(--text-muted);
       line-height: 1.4;
     }
 
     .dataset-model {
       margin: -6px 0 10px 0;
-      max-width: 100%;
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
       font-size: 12px;
-      color: #64748b;
+      color: var(--text-muted);
     }
 
     .dataset-stats {
@@ -756,12 +761,12 @@ onMounted(() => {
 
   .dataset-more {
     font-size: 18px;
-    color: #9ca3af;
+    color: var(--text-muted);
     cursor: pointer;
     padding: 4px;
     border-radius: 4px;
 
-    &:hover { background: #e5e7eb; color: #6b7280; }
+    &:hover { background: rgba(255,255,255,0.06); color: var(--text-body); }
   }
 }
 
@@ -770,15 +775,15 @@ onMounted(() => {
   align-items: center;
   gap: 4px;
   padding: 4px 8px;
-  background: white;
-  border-radius: 6px;
+  background: rgba(255,255,255,0.03);
+  border-radius: var(--radius-sm);
   font-size: 12px;
-  color: #6b7280;
+  color: var(--text-muted);
 
-  svg { color: #9ca3af; }
+  svg { color: var(--text-muted); }
 }
 
-// 文档抽屉
+// ---- Document Drawer ----
 .doc-header {
   display: flex;
   align-items: center;
@@ -797,21 +802,22 @@ onMounted(() => {
   align-items: center;
   gap: 14px;
   padding: 16px;
-  background: #f9fafb;
-  border-radius: 12px;
-  transition: all 0.2s;
+  background: var(--surface-field);
+  border: 1px solid var(--border-thin);
+  border-radius: var(--radius-md);
+  transition: all var(--duration-fast);
 
-  &:hover { background: #f3f4f6; }
+  &:hover { background: rgba(255,255,255,0.03); }
 
   .doc-icon {
     width: 40px;
     height: 40px;
     border-radius: 10px;
-    background: #e5e7eb;
+    background: rgba(255,255,255,0.04);
     display: flex;
     align-items: center;
     justify-content: center;
-    color: #6b7280;
+    color: var(--text-muted);
     flex-shrink: 0;
 
     svg { width: 20px; height: 20px; }
@@ -825,7 +831,7 @@ onMounted(() => {
       margin: 0 0 6px 0;
       font-size: 14px;
       font-weight: 500;
-      color: #1a1f36;
+      color: var(--text-head);
     }
 
     .doc-meta {
@@ -834,10 +840,7 @@ onMounted(() => {
       gap: 10px;
     }
 
-    .doc-size, .doc-type {
-      font-size: 12px;
-      color: #9ca3af;
-    }
+    .doc-size, .doc-type { font-size: 12px; color: var(--text-muted); }
 
     .doc-error {
       max-width: 260px;
@@ -845,30 +848,30 @@ onMounted(() => {
       text-overflow: ellipsis;
       white-space: nowrap;
       font-size: 12px;
-      color: #dc2626;
+      color: var(--danger);
     }
   }
 
   .doc-more {
     font-size: 18px;
-    color: #9ca3af;
+    color: var(--text-muted);
     cursor: pointer;
     padding: 4px;
     border-radius: 4px;
 
-    &:hover { background: #d1d5db; color: #6b7280; }
+    &:hover { background: rgba(255,255,255,0.06); color: var(--text-body); }
   }
 }
 
-// 上传
+// ---- Upload ----
 .upload-area {
   :deep(.el-upload-dragger) {
     padding: 40px 20px;
-    border-radius: 12px;
-    border: 2px dashed #d1d5db;
-    background: #f9fafb;
+    border-radius: var(--radius-md);
+    border: 2px dashed var(--border-soft);
+    background: var(--surface-field);
 
-    &:hover { border-color: #8b5cf6; }
+    &:hover { border-color: $purple-accent; }
   }
 
   .upload-content {
@@ -877,48 +880,29 @@ onMounted(() => {
     align-items: center;
     gap: 12px;
 
-    .upload-icon { font-size: 48px; color: #9ca3af; }
+    .upload-icon { font-size: 48px; color: var(--text-muted); }
 
     .upload-text {
       font-size: 14px;
-      color: #6b7280;
+      color: var(--text-muted);
 
-      em { color: #8b5cf6; font-style: normal; }
+      em { color: $purple-accent; font-style: normal; }
     }
 
-    .upload-tip { font-size: 12px; color: #9ca3af; }
+    .upload-tip { font-size: 12px; color: var(--text-muted); }
   }
 }
 
-// 文档预览
+// ---- Preview ----
 .document-preview {
   .preview-info { margin-bottom: 20px; }
 
   .preview-chunks {
     margin-top: 20px;
 
-    h4 { margin: 0 0 12px 0; font-size: 14px; font-weight: 600; color: #1a1f36; }
+    h4 { margin: 0 0 12px 0; font-size: 14px; font-weight: 600; color: var(--text-head); }
   }
 
   .preview-not-ready { margin-top: 20px; }
-}
-
-// 滚动条
-.datasets-grid::-webkit-scrollbar,
-.doc-list::-webkit-scrollbar {
-  width: 6px;
-}
-
-.datasets-grid::-webkit-scrollbar-track,
-.doc-list::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-.datasets-grid::-webkit-scrollbar-thumb,
-.doc-list::-webkit-scrollbar-thumb {
-  background: #d1d5db;
-  border-radius: 3px;
-
-  &:hover { background: #9ca3af; }
 }
 </style>

@@ -31,7 +31,7 @@ class FeishuCommand(BaseModel):
 
     action: str = Field(
         "unknown",
-        description="动作类型: generate_and_publish | generate | publish | query_status | unknown",
+        description="动作类型: generate_and_publish | generate | publish | query_status | bind | unknown",
     )
     params: Dict[str, Any] = Field(
         default_factory=dict,
@@ -91,6 +91,7 @@ class FeishuIntentParser:
     SYSTEM_PROMPT = """你是一个 GEO 自动化平台的指令解析器。你的任务是将用户的自然语言消息解析为结构化的 JSON 指令。
 
 ## 可用的动作类型（action）：
+- `bind`: 绑定飞书账号（用户发送"绑定"后面跟着6位字母数字混合的绑定码，如"绑定 ABC123"，提取绑定码放到 params.binding_code 中）
 - `generate_and_publish`: 生成文章并发布（用户同时提到写/生成文章和发布/发到某平台）
 - `generate`: 仅生成文章（用户只提到写/生成/创作文章，没提到发布）
 - `publish`: 发布已有文章（用户提到发布/推送/发表，但没提到生成新文章）
@@ -309,6 +310,15 @@ class FeishuIntentParser:
         num_match = re.search(r"(\d+)\s*[篇个条]", message)
         if num_match:
             quantity = int(num_match.group(1))
+
+        # 检测绑定命令
+        bind_match = re.search(r"绑定\s*([A-Za-z0-9]+)", message)
+        if bind_match:
+            return FeishuCommand(
+                action="bind",
+                params={"binding_code": bind_match.group(1)},
+                reply="正在验证绑定码...",
+            )
 
         # 检测动作
         has_generate = any(kw in msg for kw in ["写", "生成", "创作", "帮我写", "帮我生成"])
